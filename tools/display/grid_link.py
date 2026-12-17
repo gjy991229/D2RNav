@@ -2,7 +2,6 @@
 
 import ctypes
 import struct
-from copy import deepcopy
 
 
 def uint(raw, offset):
@@ -65,6 +64,9 @@ def rebuild(blob, ver, d, ops):
     tokens = [v for op in d + ops for v in op]
     out = bytearray(blob[:32] + bytes(4 * uint(blob, 28)))
     for j, (kind, data) in enumerate(chunks(blob)):
+        if kind == b"ISGN" and any(opcode(x) == 100 and x[2] == 0 for x in d):
+            assert b"SV_Position" in data and data[28] == 15
+            data = data[:29] + bytes([data[29] | 3]) + data[30:]
         if kind == b"SHEX":
             data = pack([ver, len(tokens) + 2] + tokens)
         struct.pack_into("<I", out, 32 + j * 4, len(out))
@@ -109,6 +111,10 @@ def merge(native, overlay):
             d.append(item)
         elif op == 104:
             temps(d)[1] = max(temps(d)[1], item[1])
+        elif op == 100 and item[2:] == [0, 1]:
+            # Native UI signature already carries SV_Position at v0.
+            assert not any(opcode(x) == 100 for x in d)
+            d.insert(next(j for j, x in enumerate(d) if opcode(x) == 98), item)
         elif op == 88 and item[2] == 48:
             d.insert(next(j for j, x in enumerate(d) if opcode(x) == 98), item)
         elif op != 106:
@@ -120,60 +126,6 @@ def merge(native, overlay):
                 for v in d
             ), item
     return ver, d, ops
-
-
-def redirect(ops, reg):
-    result = deepcopy(ops)
-    for op in result:
-        if len(op) > 2 and op[1] & 0xFFFFFF0F == 0x102002:
-            assert op[2] == 0
-            op[1] -= 0x2000
-            op[2] = reg
-    return result
-
-
-def compose(original, code):
-    overlay = parts(code)
-    ops = overlay[2]
-    assert sum(opcode(op) == 62 for op in ops) == 1
-
-    def patch(raw, i):
-        v, d, body = merge(raw, overlay)
-        assert body[-3][1:3] == [0x102072, 0] and body[-2][1:3] == [0x102082, 0]
-        ink = temps(d)[1]
-        scene = ink + 1
-        temps(d)[1] += 2
-        instructions = (
-            redirect(ops[:-1], ink)
-            + redirect(body[:-2], scene)
-            + [
-                [
-                    0x08000000,
-                    0x100082,
-                    scene,
-                    0x4001,
-                    0x3F800000,
-                    0x8010003A,
-                    0x41,
-                    ink,
-                ],
-                [
-                    0x09000032,
-                    0x102072,
-                    0,
-                    0x100246,
-                    scene,
-                    0x100FF6,
-                    scene,
-                    0x100246,
-                    ink,
-                ],
-            ]
-            + body[-2:]
-        )
-        return rebuild(raw, v, d, instructions)
-
-    return repack(original, patch)
 
 
 def ui(original, code, art):

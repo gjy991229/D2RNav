@@ -134,7 +134,7 @@ class Editor:
         logo.create_oval(15, 15, 21, 21, fill=CARD, outline="")
         label(title, "D2RNav", FG, 21, True).pack(side="left")
         label(title, "  /  整合版编辑器", MUTE, 13).pack(side="left")
-        label(title, "  3.0.0  ", GOLD, 11).pack(side="left", padx=8)
+        label(title, "  3.1.0  ", GOLD, 11).pack(side="left", padx=8)
         self.export_button = button(top, "  导出 D2RNav  ", self.export, True)
         self.export_button.pack(side="right", padx=(10, 20))
         for title, cmd in [
@@ -619,13 +619,9 @@ class Editor:
                 self.hint(
                     "以 1080p 等比换算。目标进入视口后，菱形可突破边界锁定实际位置。"
                 )
-                self.group("地图状态")
-                self.switch("diagnostics", "玩家图标下方的定位提示")
             elif mode == "Map":
                 self.group("地图跟随")
-                self.switch("followMap", "关图时隐藏导航")
-                self.pick("hiddenPosition", "关图后的位置", nw.SIDES)
-                self.hint("开启隐藏后不使用回退位置。怪物标记始终跟随小地图。")
+                self.hint("导航和怪物标记跟随游戏小地图，关图时一起隐藏。")
             else:
                 self.group("面板位置与间距")
                 self.slide("offsetX", "水平偏移", "‰")
@@ -634,6 +630,8 @@ class Editor:
                 self.slide("rowGap", "行距", " px")
                 self.slide("colGap", "列距", " px")
                 self.hint("偏移单位为屏幕宽高的千分之一，正数向右、向下。")
+            self.group("地图状态")
+            self.switch("diagnostics", "玩家图标下方的定位提示")
             self.group("导航外观")
             self.slide("navAlpha", "整体不透明度", "%")
             self.slide("plateAlpha", "底板不透明度", "%")

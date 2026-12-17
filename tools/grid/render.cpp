@@ -71,6 +71,31 @@ int main(int argc,char** argv){
  for(int i=0;i<3;i++)c->PSSetSamplers(i,1,sampler.GetAddressOf());
  const char* vs="void main(uint i:SV_VERTEXID,out float4 p:SV_POSITION,out float2 a:TEXCOORD0,out float2 b:TEXCOORD1){b=float2((i<<1)&2,i&2);a=b;p=float4(b*float2(2,-2)+float2(-1,1),0,1);}";
  if(hud)vs="void main(uint i:SV_VERTEXID,out float4 p:SV_POSITION,out float2 a:TEXCOORD0){float2 b=float2((i<<1)&2,i&2);a=(b-.5)*float2(1920./3072.,1)+.5;p=float4(b*float2(2,-2)+float2(-1,1),0,1);}";
+ string icon;
+ if(auto side=getenv("NAV_UNITS")){
+  int n=atoi(side);
+  D3D11_TEXTURE2D_DESC desc{};canvas->GetDesc(&desc);
+  bool low=desc.Width==7968;
+  // Bound the synthetic player triangle to its native atlas frame.
+  D3D11_RASTERIZER_DESC raster{};
+  raster.FillMode=D3D11_FILL_SOLID;raster.CullMode=D3D11_CULL_NONE;
+  raster.ScissorEnable=TRUE;raster.DepthClipEnable=TRUE;
+  ComPtr<ID3D11RasterizerState> state;ck(d->CreateRasterizerState(&raster,&state));
+  c->RSSetState(state.Get());
+  LONG x=n==1?320:n==2?1600:960,y=n?180:540;
+  if(auto dx=getenv("NAV_OFFSET_X"))x+=atoi(dx);
+  if(auto dy=getenv("NAV_OFFSET_Y"))y+=atoi(dy);
+  bool hdPitch=getenv("NAV_HD_PITCH")!=nullptr;
+  LONG rx=n?233:466,ry=n?156:312;
+  if(hdPitch){rx=rx*16/15;ry=ry*16/15;}
+  D3D11_RECT rect{x-rx,y-ry,x+rx,y+ry};
+  c->RSSetScissorRects(1,&rect);
+  icon="void main(uint i:SV_VERTEXID,out float4 p:SV_POSITION,out float2 a:TEXCOORD0){"
+       "float2 b=float2((i<<1)&2,i&2);p=float4(b*float2(2,-2)+float2(-1,1),0,1);"
+       "float2 px=(b*float2(1920,1080)-float2("+to_string(x)+","+to_string(y)+"))*"+to_string((n?2.:1.)*(hdPitch?.9375:1.))+";"
+       "a=(px/"+(low?".9375+float2(497,332.5)":".46875+float2(994,665)")+")/float2("+to_string(desc.Width)+","+to_string(desc.Height)+");}";
+  vs=icon.c_str();
+ }
  ComPtr<ID3DBlob> v;ck(D3DCompile(vs,strlen(vs),nullptr,nullptr,nullptr,"main","vs_5_0",0,0,&v,nullptr));
  ComPtr<ID3D11VertexShader> shader;ck(d->CreateVertexShader(v->GetBufferPointer(),v->GetBufferSize(),nullptr,&shader));
  c->VSSetShader(shader.Get(),nullptr,0);c->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
@@ -80,7 +105,7 @@ int main(int argc,char** argv){
   auto blob=load(argv[i]);ComPtr<ID3D11PixelShader> ps;ck(d->CreatePixelShader(blob.data(),blob.size(),nullptr,&ps));
   c->PSSetShader(ps.Get(),nullptr,0);
   vector<double> times;
-  for(int r=0;r<15;r++){
+  for(int r=getenv("NAV_SINGLE_DRAW")?14:0;r<15;r++){
    ComPtr<ID3D11Query> q,x,y;
    D3D11_QUERY_DESC desc{D3D11_QUERY_TIMESTAMP_DISJOINT};
    ck(d->CreateQuery(&desc,&q));desc.Query=D3D11_QUERY_TIMESTAMP;ck(d->CreateQuery(&desc,&x));ck(d->CreateQuery(&desc,&y));

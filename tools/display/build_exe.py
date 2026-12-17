@@ -127,6 +127,7 @@ def audit(binary, resources):
     required = {
         "navwatch",
         "grid_link",
+        "hud_modes",
         "grid_preview",
         "desktop_targets",
         "translations",

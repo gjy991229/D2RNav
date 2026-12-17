@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import shutil
 import tempfile
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -53,6 +54,17 @@ def main():
         packs = list(
             pool.map(build, [(lang, mode) for lang in nw.LANGS for mode in nw.MODES])
         )
+    stage(packs)
+
+
+def stage(packs):
+    """Include the tested standalone editor and checksums beside the 12 archives."""
+    exe = ROOT / "developer/D2RNavBuilder.exe"
+    expected = (ROOT / "developer/SHA256SUMS").read_text().strip()
+    actual = hashlib.sha256(exe.read_bytes()).hexdigest() + "  " + exe.name
+    if actual != expected:
+        raise ValueError("Editor hash mismatch")
+    shutil.copyfile(exe, OUT / exe.name)
     (OUT / "manifest.json").write_text(
         json.dumps(dict(version=VERSION, mod="D2RNav", packages=packs), indent=2)
         + "\n",
@@ -60,7 +72,7 @@ def main():
         newline="\n",
     )
     (OUT / "SHA256SUMS").write_text(
-        "".join(f"{p['sha256']}  {p['file']}\n" for p in packs),
+        "".join(f"{p['sha256']}  {p['file']}\n" for p in packs) + actual + "\n",
         encoding="ascii",
         newline="\n",
     )

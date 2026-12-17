@@ -1,0 +1,252 @@
+{
+  "checks": {
+    "D2RNav-3.1.0-enUS-Full.zip": {
+      "exe": "3dd1f7807bddd66df898b27fe6588515c29604d7dfeb6427d759991c391475fe",
+      "local": "3dd1f7807bddd66df898b27fe6588515c29604d7dfeb6427d759991c391475fe",
+      "profile": {
+        "language": "enUS",
+        "mode": "Full"
+      }
+    },
+    "D2RNav-3.1.0-enUS-Map.zip": {
+      "exe": "7989af1a19cd4eea8fc214016c349354b712351d1363b51cfdedbec3d34995d8",
+      "local": "7989af1a19cd4eea8fc214016c349354b712351d1363b51cfdedbec3d34995d8",
+      "profile": {
+        "language": "enUS",
+        "mode": "Map"
+      }
+    },
+    "D2RNav-3.1.0-koKR-Head.zip": {
+      "exe": "1adc09b645aacb79ddcd9d619724bef1ac90f9b9e340d44ee2e1af761fe2a8cb",
+      "local": "1adc09b645aacb79ddcd9d619724bef1ac90f9b9e340d44ee2e1af761fe2a8cb",
+      "profile": {
+        "language": "koKR",
+        "mode": "Head"
+      }
+    },
+    "D2RNav-3.1.0-koKR-Map.zip": {
+      "exe": "6f547ee2ec6cf3e107453995b6ddc801586809aaa3adcf8e65b2cd1983dfc2a6",
+      "local": "6f547ee2ec6cf3e107453995b6ddc801586809aaa3adcf8e65b2cd1983dfc2a6",
+      "profile": {
+        "language": "koKR",
+        "mode": "Map"
+      }
+    },
+    "D2RNav-3.1.0-zhCN-Feet.zip": {
+      "exe": "217278caf1a77a143871274bbd94b579e2f637014823d81b6fd7753c47c50c44",
+      "local": "217278caf1a77a143871274bbd94b579e2f637014823d81b6fd7753c47c50c44",
+      "profile": {
+        "language": "zhCN",
+        "mode": "Feet"
+      }
+    },
+    "D2RNav-3.1.0-zhCN-Map.zip": {
+      "exe": "51581b91425dffd4a1e307308456da38023243dee332c364dc1bb5509e1d9b29",
+      "local": "51581b91425dffd4a1e307308456da38023243dee332c364dc1bb5509e1d9b29",
+      "profile": {
+        "language": "zhCN",
+        "mode": "Map"
+      }
+    },
+    "Full": {
+      "exe": "d56b7bb2af417ccefac2d5a58691889b3cefe1b8740ad9a7480cf1a7b0096122",
+      "local": "d56b7bb2af417ccefac2d5a58691889b3cefe1b8740ad9a7480cf1a7b0096122",
+      "profile": {}
+    },
+    "custom-Feet": {
+      "exe": "b9fb52df008591d648d7db71c49b1873e15dd046d50f9f5f863fb157276d16da",
+      "local": "b9fb52df008591d648d7db71c49b1873e15dd046d50f9f5f863fb157276d16da",
+      "profile": {
+        "affixes": false,
+        "bottom": 243,
+        "colGap": 41,
+        "crownSize": 67,
+        "crowns": true,
+        "dotSize": 99,
+        "dots": true,
+        "fontSize": 20,
+        "hidden": [
+          69,
+          1,
+          41
+        ],
+        "immunities": true,
+        "labelsByLocale": {
+          "compact": {
+            "81": "Upper"
+          }
+        },
+        "language": "koKR",
+        "mapScale": 64,
+        "markerScale": 116,
+        "markerTint": true,
+        "mode": "Feet",
+        "monsterAlpha": 25,
+        "monsterPlate": 47,
+        "navAlpha": 69,
+        "offsetX": -381,
+        "offsetY": 204,
+        "panelScale": 101,
+        "plateAlpha": 97,
+        "rangeX": 80,
+        "rangeY": 21,
+        "renames": {
+          "81": "Upper City"
+        },
+        "rowGap": 34,
+        "targetColors": {
+          "81": "#1a24b5"
+        }
+      }
+    },
+    "custom-Full": {
+      "exe": "54ceea7b9bd095e4df9105b87cc046e06ef8ec9c8768575b95999e72367ddf30",
+      "local": "54ceea7b9bd095e4df9105b87cc046e06ef8ec9c8768575b95999e72367ddf30",
+      "profile": {
+        "affixes": true,
+        "bottom": 407,
+        "colGap": 57,
+        "crownSize": 92,
+        "crowns": false,
+        "dotSize": 85,
+        "dots": false,
+        "fontSize": 21,
+        "hidden": [
+          29,
+          48,
+          40
+        ],
+        "immunities": true,
+        "labelsByLocale": {
+          "compact": {
+            "81": "Upper"
+          }
+        },
+        "language": "koKR",
+        "mapScale": 74,
+        "markerScale": 52,
+        "markerTint": true,
+        "mode": "Full",
+        "monsterAlpha": 26,
+        "monsterPlate": 90,
+        "navAlpha": 25,
+        "offsetX": 129,
+        "offsetY": -197,
+        "panelScale": 82,
+        "plateAlpha": 59,
+        "rangeX": 12,
+        "rangeY": 85,
+        "renames": {
+          "81": "Upper City"
+        },
+        "rowGap": 0,
+        "targetColors": {
+          "81": "#48da47"
+        }
+      }
+    },
+    "custom-Head": {
+      "exe": "de070783280ca54b1ce3e1db5e5f90700ef1d073d2b6196a5168ff8aaa274c9b",
+      "local": "de070783280ca54b1ce3e1db5e5f90700ef1d073d2b6196a5168ff8aaa274c9b",
+      "profile": {
+        "affixes": true,
+        "bottom": 193,
+        "colGap": 50,
+        "crownSize": 109,
+        "crowns": false,
+        "dotSize": 51,
+        "dots": false,
+        "fontSize": 16,
+        "hidden": [
+          18,
+          7,
+          79
+        ],
+        "immunities": true,
+        "labelsByLocale": {
+          "compact": {
+            "81": "Upper"
+          }
+        },
+        "language": "koKR",
+        "mapScale": 99,
+        "markerScale": 60,
+        "markerTint": true,
+        "mode": "Head",
+        "monsterAlpha": 34,
+        "monsterPlate": 37,
+        "navAlpha": 93,
+        "offsetX": 66,
+        "offsetY": -110,
+        "panelScale": 52,
+        "plateAlpha": 90,
+        "rangeX": 76,
+        "rangeY": 83,
+        "renames": {
+          "81": "Upper City"
+        },
+        "rowGap": 13,
+        "targetColors": {
+          "81": "#031df8"
+        }
+      }
+    },
+    "custom-Map": {
+      "exe": "0fdf50b8f3cb16327c2cd5128c718d2ec770325932b6ff5122fb45d793c7f12e",
+      "local": "0fdf50b8f3cb16327c2cd5128c718d2ec770325932b6ff5122fb45d793c7f12e",
+      "profile": {
+        "affixes": false,
+        "bottom": 279,
+        "colGap": 1,
+        "crownSize": 55,
+        "crowns": false,
+        "dotSize": 115,
+        "dots": false,
+        "fontSize": 19,
+        "hidden": [
+          26,
+          53,
+          2
+        ],
+        "immunities": true,
+        "labelsByLocale": {
+          "compact": {
+            "81": "Upper"
+          }
+        },
+        "language": "enUS",
+        "mapScale": 53,
+        "markerScale": 86,
+        "markerTint": false,
+        "mode": "Map",
+        "monsterAlpha": 55,
+        "monsterPlate": 28,
+        "navAlpha": 6,
+        "offsetX": -328,
+        "offsetY": 327,
+        "panelScale": 146,
+        "plateAlpha": 97,
+        "rangeX": 100,
+        "rangeY": 95,
+        "renames": {
+          "81": "Upper City"
+        },
+        "rowGap": 6,
+        "targetColors": {
+          "81": "#5a0065"
+        }
+      }
+    },
+    "legacy-map": {
+      "exe": "51581b91425dffd4a1e307308456da38023243dee332c364dc1bb5509e1d9b29",
+      "local": "51581b91425dffd4a1e307308456da38023243dee332c364dc1bb5509e1d9b29",
+      "profile": {
+        "followMap": false,
+        "hiddenPosition": "left",
+        "mode": "Map"
+      }
+    }
+  },
+  "exe": "b1b173a7ce6eeddcab6fa28a63e81b68f5f576958a6293de5d377385852d23da",
+  "seed": 2440574062
+}

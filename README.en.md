@@ -4,16 +4,18 @@
 
 Navigation and monster markers for Diablo II: Resurrected on Windows, HD graphics, Hell difficulty. Target game build 95039.
 
-## Download 3.0.0
+## Download 3.1.0
+
+Version 3.1.0 fixes missing navigation in Map, Head and Feet modes. All four modes now read navigation data in the UI pass.
 
 Choose **one ZIP** by navigation mode and language. Each includes monster markers on the automap. The editor is optional.
 
 | Mode | 简体中文 · zhCN | English · enUS | 한국어 · koKR |
 |---|---|---|---|
-| Full | [zhCN · Full](packages/D2RNav-3.0.0-zhCN-Full.zip) | [enUS · Full](packages/D2RNav-3.0.0-enUS-Full.zip) | [koKR · Full](packages/D2RNav-3.0.0-koKR-Full.zip) |
-| Map | [zhCN · Map](packages/D2RNav-3.0.0-zhCN-Map.zip) | [enUS · Map](packages/D2RNav-3.0.0-enUS-Map.zip) | [koKR · Map](packages/D2RNav-3.0.0-koKR-Map.zip) |
-| Head | [zhCN · Head](packages/D2RNav-3.0.0-zhCN-Head.zip) | [enUS · Head](packages/D2RNav-3.0.0-enUS-Head.zip) | [koKR · Head](packages/D2RNav-3.0.0-koKR-Head.zip) |
-| Feet | [zhCN · Feet](packages/D2RNav-3.0.0-zhCN-Feet.zip) | [enUS · Feet](packages/D2RNav-3.0.0-enUS-Feet.zip) | [koKR · Feet](packages/D2RNav-3.0.0-koKR-Feet.zip) |
+| Full | [zhCN · Full](packages/D2RNav-3.1.0-zhCN-Full.zip) | [enUS · Full](packages/D2RNav-3.1.0-enUS-Full.zip) | [koKR · Full](packages/D2RNav-3.1.0-koKR-Full.zip) |
+| Map | [zhCN · Map](packages/D2RNav-3.1.0-zhCN-Map.zip) | [enUS · Map](packages/D2RNav-3.1.0-enUS-Map.zip) | [koKR · Map](packages/D2RNav-3.1.0-koKR-Map.zip) |
+| Head | [zhCN · Head](packages/D2RNav-3.1.0-zhCN-Head.zip) | [enUS · Head](packages/D2RNav-3.1.0-enUS-Head.zip) | [koKR · Head](packages/D2RNav-3.1.0-koKR-Head.zip) |
+| Feet | [zhCN · Feet](packages/D2RNav-3.1.0-zhCN-Feet.zip) | [enUS · Feet](packages/D2RNav-3.1.0-enUS-Feet.zip) | [koKR · Feet](packages/D2RNav-3.1.0-koKR-Feet.zip) |
 
 ## Installation
 
@@ -24,7 +26,7 @@ Choose **one ZIP** by navigation mode and language. Each includes monster marker
 ## Modes
 
 - **Full** points towards off-screen targets and marks visible targets with diamonds. It reserves space above the lower HUD.
-- **Map** follows the automap and defaults to a centered layout when the map is closed.
+- **Map** follows the automap. The center, upper-left and upper-right layouts stabilize labels and markers as you move. Closing the map hides both navigation and monster markers.
 - **Head** and **Feet** place directions above or below your character.
 
 Monster markers follow automap visibility. Arrows show direction and cannot route around walls. Navigation may take time to acquire a position after loading.

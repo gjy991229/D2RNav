@@ -19,11 +19,12 @@ from scripts.wayfinder.core.shad import replace_permutation, u32
 
 if __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from . import adaptive, d3dcompile, grid_link, typeface
+    from . import adaptive, d3dcompile, grid_link, hud_modes, typeface
 else:
     import adaptive
     import d3dcompile
     import grid_link
+    import hud_modes
     import typeface
 
 ASSETS = (
@@ -43,8 +44,6 @@ DEFAULT = dict(
     diagnostics=True,
     labels=True,
     arrows=True,
-    followMap=False,
-    hiddenPosition="center",
     offsetX=0,
     offsetY=0,
     panelScale=100,
@@ -109,7 +108,6 @@ RANGES = {
 }
 GRID = "data/hd/shaders/cs_light_grid_c.bin"
 UI = "data/hd/shaders/ps_ui_p.bin"
-COMPOSE = "data/hd/shaders/ps_compose_p.bin"
 
 
 @lru_cache(maxsize=3)
@@ -119,6 +117,11 @@ def names(lang):
 
 
 def settings(values):
+    if isinstance(values, dict):
+        # Retired fallback fields from 3.0 and early 3.1 profiles.
+        values = {
+            k: v for k, v in values.items() if k not in ("followMap", "hiddenPosition")
+        }
     if not isinstance(values, dict) or values.keys() - DEFAULT.keys():
         raise ValueError("请使用整合版 D2RNav 配置")
     s = DEFAULT | values
@@ -127,12 +130,8 @@ def settings(values):
             raise ValueError("配置类型错误 " + k)
         if k.endswith("Color") and not re.fullmatch("#[0-9a-fA-F]{6}", s[k]):
             raise ValueError("颜色无效")
-    if (
-        s["mode"] not in MODES
-        or s["language"] not in LANGS
-        or s["hiddenPosition"] not in SIDES
-    ):
-        raise ValueError("模式、语言或地图位置无效")
+    if s["mode"] not in MODES or s["language"] not in LANGS:
+        raise ValueError("模式或语言无效")
     for k, (lo, hi) in RANGES.items():
         if not lo <= s[k] <= hi:
             raise ValueError(f"{k} 范围为 {lo}–{hi}")
@@ -247,7 +246,7 @@ def font_data(s, archive):
     return atlas, widths
 
 
-def sprite(archive, atlas, root):
+def sprite(archive, atlas, root, map_font=False):
     def words(key):
         return [
             int(x)
@@ -262,20 +261,39 @@ def sprite(archive, atlas, root):
         ((word >> i) & 3) * 85 for word in words("glyphPixels") for i in range(0, 32, 2)
     )
     raw = bytes(v for b in table + glyphs for v in [b] * 4)
-    header = bytearray(archive.read("sprite.header"))
-    for div, suffix in ((1, ""), (2, ".lowend")):
-        w, h = 6144 // div, 2160 // div
-        struct.pack_into("<HII", header, 6, w, w, h)
-        struct.pack_into("<I", header, 32, w * h * 4)
-        path = root / (
-            "data/hd/global/ui/panel/hud_02/navwatch_full" + suffix + ".sprite"
-        )
-        path.parent.mkdir(exist_ok=True, parents=True)
-        with path.open("wb") as f:
-            f.write(header)
-            for j in range(0, len(raw), 4096):
-                f.write(raw[j : j + 4096].ljust(4 * w, b"\0"))
-            f.truncate(40 + w * h * 4)
+    if map_font:
+        if len(raw) > 896 * 280 * 4:
+            raise ValueError("地图字体超出图集容量")
+        for suffix in ("", ".lowend"):
+            units = root / f"data/hd/global/ui/automap/units{suffix}.sprite"
+            with units.open("r+b") as f:
+                f.seek(8)
+                width = struct.unpack("<I", f.read(4))[0]
+                if width not in (15920, 7968):
+                    raise ValueError("地图图集尺寸异常")
+                for j in range(0, len(raw), 896 * 4):
+                    row = raw[j : j + 896 * 4]
+                    offset = 40 + (j // (896 * 4)) * width * 4
+                    f.seek(offset)
+                    if any(f.read(len(row))[3::4]):
+                        raise ValueError("地图字体区域非空")
+                    f.seek(offset)
+                    f.write(row)
+    else:
+        header = bytearray(archive.read("sprite.header"))
+        for div, suffix in ((1, ""), (2, ".lowend")):
+            w, h = 6144 // div, 2160 // div
+            struct.pack_into("<HII", header, 6, w, w, h)
+            struct.pack_into("<I", header, 32, w * h * 4)
+            path = root / (
+                "data/hd/global/ui/panel/hud_02/navwatch_full" + suffix + ".sprite"
+            )
+            path.parent.mkdir(exist_ok=True, parents=True)
+            with path.open("wb") as f:
+                f.write(header)
+                for j in range(0, len(raw), 4096):
+                    f.write(raw[j : j + 4096].ljust(4 * w, b"\0"))
+                f.truncate(40 + w * h * 4)
     return (
         atlas.split("static const uint4 glyphStarts")[0]
         + f"#define FONT_OFFSET {len(table)}u"
@@ -561,7 +579,6 @@ def text_rows(archive, lang):
 def compile_files(s, archive, folder, work, progress):
     read = lambda k: archive.read(k).decode("utf8")
     mode = s["mode"]
-    full = mode == "Full"
     edge = mode in ("Full", "Map")
     atlas, widths = font_data(s, archive)
     progress("编译导航布局")
@@ -570,41 +587,18 @@ def compile_files(s, archive, folder, work, progress):
         blob.write_bytes(
             grid_shader(blob.read_bytes(), archive.read("settings.ll"), s, work, widths)
         )
-    if full:
+    if mode != "Map":
         path = folder / "data/global/ui/layouts/hudpanelhd.json"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(archive.read("hud.json"))
-        runs = sprite(archive, atlas, folder)
-    if not full:
-        defines = dict(
-            NAV_STYLE=2 if edge else 1,
-            CACHED=1,
-            MINI_MAP=int(edge),
-            RANGE_FACTOR=0.8,
-            BOTTOM_RESERVE=240,
-            PANEL_Y=(0.347 if mode == "Head" else 0.597) + s["offsetY"] / 1000,
-            FOLLOW_MAP=int(s["followMap"]),
-            MAP_SIDE=list(SIDES).index(s["hiddenPosition"]),
-        )
-        code = "".join(f"#define {k} {v}\n" for k, v in defines.items()) + read(
-            "Map.hlsl" if edge else "Head.hlsl"
-        )
-        font = "static const uint WAYPOINT_ID=167;\n" + atlas.replace(
-            '#include "adaptive.hlsli"', read("sampler.hlsli")
-        )
-        code = navigation(
-            code.replace("@@atlas@@", font).replace("@@widths@@", widths), s
-        )
-        compiled = d3dcompile.compile_resolve(code)
-        (folder / COMPOSE).write_bytes(
-            grid_link.compose(archive.read("compose.bin"), compiled)
-        )
-    progress("编译小地图标记和文字")
-    code = read("full.hlsl" if full else "monsters.hlsl")
-    if full:
-        code = navigation(
-            code.replace("@@runs@@", runs).replace("@@widths@@", widths), s
-        )
+    runs = sprite(archive, atlas, folder, mode == "Map")
+    code = read("full.hlsl")
+    if mode in ("Head", "Feet"):
+        code = hud_modes.panel(code, read("Head.hlsl"), s)
+    if mode == "Map":
+        code = hud_modes.map_mode(code)
+    progress("编译 HUD 导航、小地图标记和文字")
+    code = navigation(code.replace("@@runs@@", runs).replace("@@widths@@", widths), s)
     code = monster(code, s)
     compiled = d3dcompile.compile_resolve(code)
     rows = text_rows(archive, s["language"])

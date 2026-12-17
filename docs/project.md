@@ -1,4 +1,4 @@
-# D2RNav 3.0.0 构建与验证
+# D2RNav 3.1.0 构建与验证
 
 [玩家安装](../README.md) · [编辑器](../developer/README.md) · [整合构建依赖](../tools/grid/README.md)
 
@@ -10,11 +10,12 @@ python -m tools.grid.bundle
 python tools/display/build_exe.py
 python -m tools.grid.release
 python -m tools.grid.check_builder
+python -m tools.grid.check_hud
 ```
 
-构建脚本将 ZIP、manifest.json 和 SHA256SUMS 写入 artifacts/release-3.0.0。每包解压后校验整个目录。独立 EXE 从临时路径抽查三个语言包、默认全屏基准及四种随机自定义配置，随机种子与哈希保存在 artifacts/grid/studio/validation.json。
+构建脚本将 ZIP、编辑器、manifest.json 和 SHA256SUMS 写入 artifacts/release-3.1.0。每包解压后校验整个目录。独立 EXE 从临时路径逐一核对三种语言的 Map 包，另校验其余模式的默认配置、默认全屏基准及四种随机自定义配置，随机种子与哈希保存在 artifacts/grid/studio/validation.json。
 
-核对后将当前版本的十二包、清单和校验值放入 packages，编辑器与其校验值放入 developer。各 ZIP 仅含 D2RNav 目录，游戏启动参数固定为 `-mod D2RNav -txt`。旧版 tools/release.py 用于历史构建。
+核对后将当前版本的十二包、清单和仅含 ZIP 的校验值放入 packages，编辑器与其校验值放入 developer。发布目录内的 SHA256SUMS 同时覆盖编辑器和十二个 ZIP。各 ZIP 仅含 D2RNav 目录，游戏启动参数固定为 `-mod D2RNav -txt`。旧版 tools/release.py 用于历史构建。
 
 ## 历史记录 · 2.1.0 成品的目标、文字与小站
 

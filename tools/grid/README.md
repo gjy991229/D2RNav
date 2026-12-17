@@ -2,7 +2,17 @@
 
 基于 D2RNav 2.2.1（eb88d12）与 MonsterWatchPrism 7514ad1。编辑器统一导出 D2RNav，启动参数为 `-mod D2RNav -txt`，详见[编辑器说明](../../developer/README.md)。下列 NavWatch 名称仅供本地回放基准使用。
 
-## 本地基准
+## 3.1.0 发行路径
+
+发行版由 tools/display/navwatch.py 调用 hud_modes.py 生成。Full、Head 和 Feet 在 HUDPanelHD 的 ImageWidget 上绘制。Map 在玩家图标所在的 Units 第 0 帧读取同一份 T48，字体放在图标帧的透明区域。正文所述 Load 基准和成品包使用的绘制阶段有区别。
+
+Map 的导航入口仅在原生 Units 第 0 帧执行。游戏关闭地图时不会绘制该帧。Map 包不附加 HUDPanelHD、全屏字体精灵或 ps_compose_p.bin，不向屏幕写入数据条。旧配置中的 followMap 和 hiddenPosition 字段在读取时丢弃。
+
+Map 通过屏幕像素位置和 UV 导数还原玩家图标原点。在中央与左右角的默认位置附近，导航按稳定的屏幕参考点绘制，超出小范围后逐渐恢复原有坐标以跟随平移。目标偏移量保留亚像素精度。玩家和怪物标记仍使用原生图标坐标。
+
+运行 `python -m tools.grid.check_hud` 可对发行 ZIP 执行双显卡回放。验证 Map 包不含额外绘制入口，回放中央与左右地图、标准与低配图集，固定导航输入后对三种位置注入 2 像素抖动和 24 像素平移，并与原版着色器比对非地图纹理输出。离线回放使用 1080p 模拟顶点，无法覆盖实际游戏的菜单、平移、UI 缩放和 DLSS。
+
+## 3.0 开发期本地基准
 
 输出位于 artifacts/grid/load/mods，按需复制对应模组文件夹到游戏 mods。后缀 .mpq 是游戏要求的目录名，所有资源均为松散文件。每次仅选择一行启动参数。此版本没有安装脚本。
 

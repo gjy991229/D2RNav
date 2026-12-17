@@ -6,7 +6,7 @@ import shutil
 import zipfile
 
 from .build import hd, here, out, sdk
-from .graphics import DISPLAY, RENDER, WF, L, labels, release
+from .graphics import DISPLAY, RENDER, WF, labels, release
 
 
 def expand(source, folders):
@@ -43,9 +43,7 @@ def bundle():
             elif not key.endswith(("ps_ui_p.bin", "modinfo.json")):
                 z.write(path, "mod/" + key)
         z.write(release / "ui_original.bin", "ui.bin")
-        z.write(hd / L.COMPOSE, "compose.bin")
         z.write(out / "settings.ll", "settings.ll")
-        z.write(DISPLAY / "adaptive.hlsli", "sampler.hlsli")
         z.write(release / "prism_rows.hlsli", "rows.txt")
         for lang in ("zhCN", "enUS", "koKR"):
             names = labels(
@@ -67,23 +65,25 @@ def bundle():
             flags=re.DOTALL,
         )
         z.writestr("full.hlsl", expand(full, [stub]))
-        z.writestr("monsters.hlsl", expand((stub / "map_ui.hlsl").read_text(), [stub]))
-        for mode in ("Head", "Map"):
-            z.writestr(
-                mode + ".hlsl",
-                expand(
-                    (here / "compose.hlsl").read_text(),
-                    [
-                        out / mode,
-                        WF,
-                        WF / "core",
-                        RENDER,
-                        RENDER / "edge",
-                        DISPLAY,
-                        WF / "hd",
-                    ],
-                ),
+        head = expand(
+            (here / "compose.hlsl").read_text(),
+            [
+                out / "Head",
+                WF,
+                WF / "core",
+                RENDER,
+                RENDER / "edge",
+                DISPLAY,
+                WF / "hd",
+            ],
+        )
+        # Only the guide reader and panel are used by the HUD specialization.
+        head = head[
+            head.index("static const uint WF_CAPACITY") : head.index(
+                "\n#else\n@@widths@@"
             )
+        ]
+        z.writestr("Head.hlsl", head)
     for src in [hd / "shader_tool.exe", sdk / "dxcompiler.dll", sdk / "dxil.dll"]:
         shutil.copy2(src, target / src.name)
     print(target)

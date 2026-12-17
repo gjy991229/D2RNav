@@ -79,8 +79,6 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
         )
         d.text((x, y), txt, font=f, fill=tint(col, alpha), anchor="mm")
 
-    if not showmap:
-        home = s["hiddenPosition"]
     mx, my = (
         (cx, cy)
         if home == "center"
@@ -220,11 +218,7 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
         rx, ry = (285 * k, 143 * k) if mini else (428 * k, 253 * k)
         floor = ry
         cx, cy = mx, my
-    if (
-        guides
-        and mode in ("Full", "Map")
-        and not (mode == "Map" and not showmap and s["followMap"])
-    ):
+    if guides and mode in ("Full", "Map") and not (mode == "Map" and not showmap):
         if mode == "Full":
             d.rectangle((0, h - s["bottom"] * k, w, h), fill=(168, 112, 41, 19))
         for x in range(int(cx - rx), int(cx + rx), 9):
@@ -285,7 +279,7 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
             else "normalColor"
         ]
         col = s["targetColors"].get(str(i), col)
-        if mode == "Map" and not showmap and s["followMap"]:
+        if mode == "Map" and not showmap:
             break
         if mode in ("Head", "Feet"):
             u = k * s["panelScale"] / 100
