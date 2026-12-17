@@ -1,78 +1,20 @@
-# D2RNav 项目结构与构建规范
+# D2RNav 3.0.0 构建与验证
 
-[玩家下载与安装](../README.md) · [English](../README.en.md) · [成品版本记录](CHANGELOG.md) · [MOD 作者使用说明](../developer/README.md) · [模式定义](../tools/nav.py)
+[玩家安装](../README.md) · [编辑器](../developer/README.md) · [整合构建依赖](../tools/grid/README.md)
 
-## 按用途选择入口
-
-| 使用场景 | 入口 | 结果 |
-| --- | --- | --- |
-| 玩家直接安装 | [发行页](https://github.com/gjy991229/D2RNav/releases/tag/v2.2.1) 的一个 ZIP | 选择国服松岗、英文或韩文。无需 EXE、Python 或开发配置 |
-| MOD 作者制作样式 | [developer/D2RNavBuilder.exe](../developer/D2RNavBuilder.exe) | 离线预览并导出完整的自定义 ZIP。作者保留 `.display.json`，给玩家只发 ZIP |
-| 维护区域目标、顺序或计算逻辑 | [config/](../config/README.md) 与 [tools/build.py](../tools/build.py) | 从源码构建，候选包写入 `artifacts/build/` |
-| 维护生成器本身 | [tools/display/](../tools/display/README.md) 与 [build_exe.py](../tools/display/build_exe.py) | 单独更新 `developer/` 下的 EXE、声明和校验值 |
-
-### 成品与自定义包
-
-成品与自定义包使用同一套安装目录和启动参数。若两包模式相同，只能保留其中一套文件。发布自定义包时请明确标注基准版本、模式和导航语言，避免把自定义 ZIP 当成仓库成品。
-
-| 对照项 | 仓库成品 | 生成器导出的自定义包 |
-| --- | --- | --- |
-| 名称 | 国服松岗，另有英文和韩文发行包 | 生成时选择一套名称，支持国服松岗、长标签、自定义翻译及手动改名 |
-| 边缘版默认范围 | 中央投影，1920 × 1080 下为 856 × 506 像素 | 屏幕中央矩形，1920 × 1080 下默认 856 × 506 像素，可调整位置和范围 |
-| 显示着色器 | [正式构建入口](../scripts/wayfinder/render/resolve.hlsl) | [样式构建入口](../tools/display/overlay.hlsl)，导出仅替换 `ps_transparent_resolve.bin` |
-| 校验依据 | 仓库[默认三包校验值](../packages/SHA256SUMS)或发行附件中的九包校验值 | 为每个导出的 ZIP 单独计算 SHA-256 |
-
-两者都不依赖小地图开关，游戏内均不读取样式配置或跟随游戏语言切换。在相同构建环境下，生成器恢复默认后导出的 ZIP 与对应的正式包逐字节一致。运行 `python -B -X utf8 tools/display/verify_exe.py` 可复核默认和修改配置。
-
-### 分开维护与分发
-
-- [release.py](../tools/release.py) 只更新成品包和清单。不要将 `developer/`、源码、预览或样式配置加入成品 ZIP 或玩家下载附件。
-- [developer/SHA256SUMS](../developer/SHA256SUMS) 只校验生成器。EXE 内置指定版本的基准资源。更新成品后，需复核显示接口、[受信任的版本及清单摘要](../tools/display/exporter.py)，再按[生成器维护说明](../developer/README.md)重新打包和自检。
-- [同配置对照测试](../tools/display/VALIDATION.md)中，SDK FXC、显示生成器源码和 EXE 使用同一份样式配置，三方生成的 ZIP 逐字节一致。与仓库成品比对时，每包 129 个文件中有 128 个保持不变。
-
-## 成品 MOD 的固定名称
-
-一个主分支维护三个模式。[VERSION](../VERSION) 是唯一发布版本号，格式为 `X.Y.Z`。修复递增补丁号，新增功能递增次版本号，不兼容变更递增主版本号。即使只改一个模式，也同步构建三包。发布时用 Git 标签 `vX.Y.Z` 和 [manifest.json](../packages/manifest.json) 区分批次。
-
-| 模式 | 固定安装包 | 包内根目录 | modinfo.name 与 -mod |
-| --- | --- | --- | --- |
-| edge | D2RNavEdge.zip | mods/D2RNavEdge/D2RNavEdge.mpq/ | D2RNavEdge |
-| head | D2RNavHead.zip | mods/D2RNavHead/D2RNavHead.mpq/ | D2RNavHead |
-| feet | D2RNavFeet.zip | mods/D2RNavFeet/D2RNavFeet.mpq/ | D2RNavFeet |
-
-- 默认松岗 ZIP、安装目录、`.mpq` 目录、`modinfo.json` 的名称和启动参数必须使用同一个模式名，保持大小写。不追加版本号、日期、难度、实验编号或平台后缀。
-- `packages/` 仅保留以上三包、`manifest.json` 和 `SHA256SUMS`。每包独立使用，保留 `savepath: "../"`。实验和临时输出放在 `artifacts/`，不提交到主线。
-- 在 [nav.py](../tools/nav.py) 中维护模式名，构建器按路径排序并固定 ZIP 时间戳。清单记录版本、游戏构建号、公共文件与各包差异文件的 SHA-256。核对已下载文件时使用同一次发布的 SHA256SUMS。
-
-### 额外语言发行包
-
-完成默认松岗包构建后，在仓库根目录运行 `python -B tools/localized.py`。该脚本使用[英文表](../tools/display/locales/enUS.json)和[韩文表](../tools/display/locales/koKR.json)，重新编译各模式的显示着色器。除该文件外，同模式的其余 128 项必须与松岗包逐字节一致。再次验证可用 `python -B tools/localized.py --verify`。
-
-仅将 `artifacts/localized/` 中的九个 ZIP 和一份 `SHA256SUMS` 上传到玩家发行页。默认松岗版沿用固定包名，英文和韩文在 ZIP 文件名末尾加 `-enUS`、`-koKR`。包内目录、`modinfo.name` 和启动参数始终使用原模式名。
-
-## 常用命令
-
-以下命令供源码维护者在仓库根目录运行。玩家安装和 MOD 作者使用独立 EXE 时可以跳过本节。校验成品和重打包只需 Python 标准库，建议 Python 3.12。重打包的目标目录需尚不存在。
+正式版本号读取仓库根目录 VERSION。四个模式和三个语言的定义位于 tools/display/navwatch.py。Windows 构建环境需具备整合构建依赖及相应字体。
 
 ```powershell
-python -B tools/verify.py
-python -B tools/repack.py artifacts/repack-v2
+python -m tools.grid
+python -m tools.grid.bundle
+python tools/display/build_exe.py
+python -m tools.grid.release
+python -m tools.grid.check_builder
 ```
 
-源码构建使用 Windows SDK 10.0.26100.0 x64 的 DXC 和 FXC、Pillow（已测 13.0.0）、系统微软雅黑和下述外部开发输入，构建韩文包还需 Malgun Gothic。
+构建脚本将 ZIP、manifest.json 和 SHA256SUMS 写入 artifacts/release-3.0.0。每包解压后校验整个目录。独立 EXE 从临时路径抽查三个语言包、默认全屏基准及四种随机自定义配置，随机种子与哈希保存在 artifacts/grid/studio/validation.json。
 
-```powershell
-python -B tools/build.py all
-python -B tools/test.py all --built
-python -B tools/build.py feet
-python -B tools/test.py feet
-python -B tools/release.py --gpu
-python -B tools/test.py all
-```
-
-- `build.py` 接受 `all`、`edge`、`head`、`feet`，写入 `artifacts/build/<选择项>/`。单模式测试读取对应构建目录。`test.py all` 校验正式包，加 `--built` 检查本地全量构建。
-- `release.py` 从源码重建三包，校验后统一替换本地正式文件，失败时回滚。加 `--gpu` 会在替换前逐卡创建 D3D12 管线并执行固定区域和跨幕回放。该命令不安装、不打 Git 标签、不上传。发布前更新 VERSION 和版本记录，检查差异后将源码、三包和清单一起提交。
-- 默认外部缓存是相邻的 `D2rHub/artifacts`，也可通过 `WF_CACHE` 指定。需要 `WayfinderHD13/` 中的 `manifest.json`、`native.ll`、`combined.dxil`、`shader_tool.exe`、`ps_transparent_resolve.bin` 和 `mods/WayfinderHD13/WayfinderHD13.mpq/data/hd/shaders/cs_light_bin_c.bin`。GPU 检查另需 `WayfinderHD13/vs_transparent_resolve.bin`、MSVC x64 与 Windows SDK。这些开发输入不随仓库提供。
+核对后将当前版本的十二包、清单和校验值放入 packages，编辑器与其校验值放入 developer。各 ZIP 仅含 D2RNav 目录，游戏启动参数固定为 `-mod D2RNav -txt`。旧版 tools/release.py 用于历史构建。
 
 ## 历史记录 · 2.1.0 成品的目标、文字与小站
 
@@ -107,7 +49,7 @@ AMD3 的 [QR 系数生成](../scripts/wayfinder/core/generate_tables.py) 保留�
 
 `python -B tools/test.py all --built --gpu` 临时编译 [D3D12 回放器](../tools/nav_replay.cpp)，读取候选包的真实 SHAD 绑定。[样本](../tools/nav_replay_cases.json)含两组营地地砖、已知目标以及按路径排列的区域和世界坐标。仅在小站起点提供幕号，步行和进门阶段保留分箱。每套计算内核执行 450 帧，包括 24 个固定区、遗忘之塔、塔窖一层以及 35、52、74 区双向切换。逐帧检查种子、幕号、区域和状态，有目标参考值的帧额外核对范围、槽位、坐标和边缘布局。全小站组合与五幕全域检查另见下方连续场景回放。
 
-## 修改入口与回归检查
+## 历史记录 · 2.x 修改入口与回归检查
 
 三种模式均用 `NAV_DIRECT` 构建。Head 与 Feet 共用面板计算内核，Edge 还定义 `NAV_EDGE_CACHE`。种子、地图与 Edge 布局依次复用同一组共享存储，改动表长时应核对 [取种表生成器](../scripts/wayfinder/core/generate_tables.py)、[地图表](../scripts/wayfinder/core/map/banks.hlsli)及[边缘排布](../scripts/wayfinder/render/edge/layout.hlsli)的占用范围。即使地图命中缓存，发布位置后仍需更新 Edge 布局。
 

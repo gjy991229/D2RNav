@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 
 import desktop_common as common
 import desktop_targets as ui
-from desktop import Builder
+from desktop import Editor
 import styles
 import typeface
 
@@ -27,10 +27,11 @@ class TargetEditorTests(unittest.TestCase):
         return path
 
     def test_reset_presets_and_language_cycle(self):
-        for mode in styles.MODES:
-            editor = Mock(mode=mode, exporting=False)
-            Builder.reset(editor)
-            profile = editor.accept.call_args.args[0]
+        from navwatch import DEFAULT, MODES
+        for mode in MODES:
+            editor = Mock(s=DEFAULT | {"mode":mode})
+            profile = Editor.target_style(editor)
+            original = profile.copy()
             self.assertEqual(profile["locale"], "sgCN")
             self.assertEqual(common.base_names(profile), styles.LOCALIZED["sgCN"])
             self.assertEqual(common.language_keys(profile), ["sgCN", "compact", "zhCN", "zhTW", "enUS", "koKR"])
@@ -38,18 +39,18 @@ class TargetEditorTests(unittest.TestCase):
                 for lang in (*common.language_keys(profile), "sgCN"):
                     common.switch_language(profile, lang)
                     self.assertEqual(common.base_names(profile), styles.LOCALIZED.get(lang, styles.NAMES))
-            self.assertEqual(profile, styles.defaults(mode))
+            self.assertEqual(profile, original)
 
     def test_filter_hide_reset_and_cancel(self):
         d = self.draft
-        self.assertEqual(d.filter("", 0)[:6], list(ui.SAMPLES))
+        self.assertEqual(d.filter("", 0)[:len(ui.SAMPLES)], list(ui.SAMPLES))
         self.assertEqual(d.filter("", 1), list(ui.SAMPLES))
         self.assertEqual(len(d.filter("", 0)), 160)
         self.assertEqual(d.filter("荒廢的神殿", 0), [94])
         self.assertEqual(d.filter("forgotten tower", 0), [20])
         self.assertEqual(d.filter("020", 0), [20])
         d.hide(d.filter("Sewers Level 1", 0), True)
-        self.assertEqual(d.filter("", 2), [47, 92])
+        self.assertEqual(sorted(d.filter("", 2)), [47, 92])
         d.set_name(92, "西水道")
         d.style["colors"]["92"] = "#EE0022"
         d.hide([47], False)
@@ -153,14 +154,14 @@ class TargetEditorTests(unittest.TestCase):
         self.assertEqual(d.matches[66].warning, "共用键")
         self.assertEqual(d.matches[94].warning, "译名冲突")
         self.assertEqual(d.matches[6].warning, "超过长度限制")
-        self.assertEqual(d.candidates(ui.IDS, False), [168, 20, 167])
+        self.assertEqual(d.candidates(ui.IDS, False), [167, 20, 168])
         d.adopt([66])
         self.assertEqual(d.name(66), "Tomb")
         self.assertNotEqual(d.name(67), "Tomb")
         d.set_name(20, "My tower")
         d.switch("compact")
-        self.assertEqual(d.candidates(ui.IDS, False), [168, 167])
-        self.assertEqual(d.candidates(ui.IDS, True), [168, 20, 167])
+        self.assertEqual(d.candidates(ui.IDS, False), [167, 168])
+        self.assertEqual(d.candidates(ui.IDS, True), [167, 20, 168])
         self.assertEqual(d.adopt(d.candidates([167], False)), 1)
         self.assertEqual(d.name(20), "My tower")
         self.assertEqual(d.name(167), "WP")

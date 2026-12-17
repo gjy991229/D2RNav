@@ -1,66 +1,216 @@
-"""Portable NavWatch loose-file exporter shared by the GUI and CLI."""
+"""D2RNav integrated renderer. The same compiler serves local builds and the portable EXE."""
 
 from __future__ import annotations
 
 import hashlib
 import json
+import re
+import struct
 import subprocess
 import sys
 import tempfile
 import zipfile
+from functools import lru_cache
 from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
 
 from scripts.wayfinder.core.shad import replace_permutation, u32
 
+if __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from . import adaptive, d3dcompile, grid_link, typeface
+else:
+    import adaptive
+    import d3dcompile
+    import grid_link
+    import typeface
+
 ASSETS = (
-    Path(sys._MEIPASS) / "navwatch"
+    Path(sys._MEIPASS) / "renderer"
     if getattr(sys, "frozen", False)
-    else Path(__file__).resolve().parents[2] / "artifacts/grid/load/builder"
+    else Path(__file__).resolve().parents[2] / "artifacts/grid/studio"
 )
 MODES = {"Full": "全屏", "Map": "小地图", "Head": "头顶", "Feet": "脚下"}
-POSITIONS = {"center": "中央", "left": "左上", "right": "右上"}
-DEFAULT = {
-    "mode": "Full",
-    "rangeX": 80,
-    "rangeY": 80,
-    "bottom": 240,
-    "diagnostics": True,
-    "labels": True,
-    "followMap": False,
-    "hiddenPosition": "center",
-    "offset": 0,
+LANGS = {"zhCN": "简体中文", "enUS": "English", "koKR": "한국어"}
+SIDES = {"center": "中央", "left": "左上", "right": "右上"}
+DEFAULT = dict(
+    mode="Full",
+    language="zhCN",
+    rangeX=80,
+    rangeY=80,
+    bottom=240,
+    diagnostics=True,
+    labels=True,
+    arrows=True,
+    followMap=False,
+    hiddenPosition="center",
+    offsetX=0,
+    offsetY=0,
+    panelScale=100,
+    rowGap=4,
+    colGap=4,
+    markerScale=100,
+    navAlpha=100,
+    plateAlpha=72,
+    town=True,
+    arrived=True,
+    approximate=True,
+    waypoints=True,
+    fontSize=21,
+    font="auto",
+    monsters=True,
+    dots=True,
+    crowns=True,
+    bosses=True,
+    affixes=True,
+    immunities=True,
+    auras=True,
+    family=True,
+    names=True,
+    classColors=True,
+    dotSize=100,
+    crownSize=100,
+    monsterAlpha=100,
+    monsterPlate=76,
+    mapScale=100,
+    markerTint=False,
+    normalColor="#85DEFF",
+    goalColor="#FFC440",
+    waypointColor="#A694FF",
+    arrivedColor="#17D475",
+    dotColor="#00FFFF",
+    crownColor="#FFD34D",
+    bossColor="#FF7340",
+    hidden=[],
+    renames={},
+    navLocale="",
+    labelsByLocale={},
+    targetColors={},
+)
+RANGES = {
+    "rangeX": (10, 100),
+    "rangeY": (10, 100),
+    "bottom": (0, 440),
+    "offsetX": (-460, 460),
+    "offsetY": (-340, 340),
+    "panelScale": (45, 200),
+    "rowGap": (0, 40),
+    "colGap": (0, 80),
+    "markerScale": (45, 145),
+    "navAlpha": (5, 100),
+    "plateAlpha": (0, 100),
+    "fontSize": (16, 21),
+    "dotSize": (50, 125),
+    "crownSize": (50, 120),
+    "monsterAlpha": (5, 100),
+    "monsterPlate": (0, 100),
+    "mapScale": (50, 150),
 }
-RANGES = {"rangeX": (10, 100), "rangeY": (10, 100), "bottom": (0, 440)}
-OFFSETS = (-120, -60, -30, 0, 30, 60, 120)
 GRID = "data/hd/shaders/cs_light_grid_c.bin"
 UI = "data/hd/shaders/ps_ui_p.bin"
 COMPOSE = "data/hd/shaders/ps_compose_p.bin"
 
 
+@lru_cache(maxsize=3)
+def names(lang):
+    with zipfile.ZipFile(ASSETS / "render.zip") as z:
+        return tuple(json.loads(z.read(lang + ".json")))
+
+
 def settings(values):
     if not isinstance(values, dict) or values.keys() - DEFAULT.keys():
-        raise ValueError("配置项不正确")
+        raise ValueError("请使用整合版 D2RNav 配置")
     s = DEFAULT | values
     for k, v in DEFAULT.items():
-        if type(s[k]) is not type(v):
-            raise ValueError(f"{k} 类型错误")
+        if type(s[k]) != type(v):
+            raise ValueError("配置类型错误 " + k)
+        if k.endswith("Color") and not re.fullmatch("#[0-9a-fA-F]{6}", s[k]):
+            raise ValueError("颜色无效")
     if (
         s["mode"] not in MODES
-        or s["hiddenPosition"] not in POSITIONS
-        or s["offset"] not in OFFSETS
+        or s["language"] not in LANGS
+        or s["hiddenPosition"] not in SIDES
     ):
-        raise ValueError("不支持的模式、地图位置或面板偏移")
-    for k, (low, high) in RANGES.items():
-        if not low <= s[k] <= high:
-            raise ValueError(f"{k} 超出 {low}–{high}")
+        raise ValueError("模式、语言或地图位置无效")
+    for k, (lo, hi) in RANGES.items():
+        if not lo <= s[k] <= hi:
+            raise ValueError(f"{k} 范围为 {lo}–{hi}")
+    if any(type(i) != int or not 0 < i < 173 for i in s["hidden"]):
+        raise ValueError("目标编号错误")
+    if any(
+        k not in {str(i) for i in range(1, 173)} or not isinstance(v, str) or not v
+        for k, v in s["renames"].items()
+    ):
+        raise ValueError("目标名称无效")
+    ids = {str(i) for i in range(1, 173)}
+    if any(
+        k not in ids or not isinstance(v, str) or not re.fullmatch("#[0-9a-fA-F]{6}", v)
+        for k, v in s["targetColors"].items()
+    ):
+        raise ValueError("目标颜色无效")
+    if s["navLocale"] or s["labelsByLocale"]:
+        from desktop_common import LANGUAGES
+
+        if s["navLocale"] and s["navLocale"] not in LANGUAGES:
+            raise ValueError("导航语言无效")
+        for locale, edits in s["labelsByLocale"].items():
+            if (
+                locale not in LANGUAGES
+                or not isinstance(edits, dict)
+                or any(
+                    k not in ids or not isinstance(v, str) or not v
+                    for k, v in edits.items()
+                )
+            ):
+                raise ValueError("翻译配置无效")
+    if not (s["labels"] or s["arrows"]):
+        raise ValueError("导航文字和标记至少开启一项")
     return s
 
 
-def grid_shader(blob, template, s, work):
+def label_table(s):
+    table = names(s["language"])
+    if s["navLocale"]:
+        from desktop_common import base_names
+
+        table = base_names({"locale": s["navLocale"]})
+    return [s["renames"].get(str(i), v) for i, v in enumerate(table)]
+
+
+def color(s, key):
+    return (
+        "float3("
+        + ",".join(f"{int(s[key][i : i + 2], 16) / 255:.7f}" for i in (1, 3, 5))
+        + ")"
+    )
+
+
+def digest(folder):
+    h = hashlib.sha256()
+    for key in sorted(
+        p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()
+    ):
+        h.update(
+            key.encode() + b"\0" + hashlib.sha256((folder / key).read_bytes()).digest()
+        )
+    return h.hexdigest()
+
+
+def grid_shader(blob, template, s, work, widths):
     packed = s["rangeX"] | (s["rangeY"] << 8) | (s["bottom"] << 16)
     key = b"__NAVWATCH_OPTIONS__"
     if template.count(key) != 1:
         raise ValueError("布局模板版本错误")
+    cells = re.findall(rb"(\d+)u", widths.split("};")[0].encode())
+    assert len(cells) == 176
+    template, n = re.subn(
+        rb"(@captionSizes.v.1dim = internal constant \[176 x i32\] \[).*?(\],)",
+        lambda m: m[1] + b", ".join(b"i32 " + v for v in cells) + m[2],
+        template,
+    )
+    if n != 1:
+        raise ValueError("标签宽度表不匹配")
     (work / "grid.ll").write_bytes(template.replace(key, str(packed).encode()))
     run = subprocess.run(
         [
@@ -84,287 +234,404 @@ def grid_shader(blob, template, s, work):
     return replace_permutation(blob, raw, hashlib.sha256(blob[offset:]).hexdigest())
 
 
-def export(values, destination):
-    s = settings(values)
+def font_data(s, archive):
+    names_ = label_table(s)
+    font = s["font"]
+    if font == "auto":
+        font = "malgun" if s["language"] == "koKR" else "yahei"
+    style = {"font": font, "fontSize": s["fontSize"]}
+    atlas = adaptive.atlas(
+        names_, style, "edge" if s["mode"] in ("Full", "Map") else "head"
+    )
+    widths = adaptive.edge_sizes(names_, style)
+    return atlas, widths
+
+
+def sprite(archive, atlas, root):
+    def words(key):
+        return [
+            int(x)
+            for x in re.findall(
+                r"(\d+)u",
+                atlas.split("uint4 " + key + "[")[1].split("={")[1].split("};")[0],
+            )
+        ]
+
+    table = grid_link.pack(words("glyphStarts"))
+    glyphs = bytes(
+        ((word >> i) & 3) * 85 for word in words("glyphPixels") for i in range(0, 32, 2)
+    )
+    raw = bytes(v for b in table + glyphs for v in [b] * 4)
+    header = bytearray(archive.read("sprite.header"))
+    for div, suffix in ((1, ""), (2, ".lowend")):
+        w, h = 6144 // div, 2160 // div
+        struct.pack_into("<HII", header, 6, w, w, h)
+        struct.pack_into("<I", header, 32, w * h * 4)
+        path = root / (
+            "data/hd/global/ui/panel/hud_02/navwatch_full" + suffix + ".sprite"
+        )
+        path.parent.mkdir(exist_ok=True, parents=True)
+        with path.open("wb") as f:
+            f.write(header)
+            for j in range(0, len(raw), 4096):
+                f.write(raw[j : j + 4096].ljust(4 * w, b"\0"))
+            f.truncate(40 + w * h * 4)
+    return (
+        atlas.split("static const uint4 glyphStarts")[0]
+        + f"#define FONT_OFFSET {len(table)}u"
+    )
+
+
+def navigation(t, s):
+    if s["targetColors"]:
+        signature = "float3 accentFor(Target t, bool arrived) {"
+        if signature not in t:
+            raise ValueError("当前模板缺少目标颜色入口")
+        overrides = "".join(
+            f"if(t.id=={key}u)return {color(s['targetColors'], key)};"
+            for key in sorted(s["targetColors"])
+        )
+        t = t.replace(signature, signature + overrides)
+    hidden = set(s["hidden"])
+    if not s["waypoints"]:
+        hidden.add(167)
+    mask = [sum(1 << (i % 32) for i in hidden if i // 32 == j) for j in range(6)]
+    t = (
+        "static const uint omitted[6]={"
+        + ",".join(str(v) + "u" for v in mask)
+        + "};\nbool skipID(uint id){return (omitted[min(id/32,5)]&(1u<<(id%32)))!=0;}\n"
+        + t
+    )
+    for src, key in [
+        ("float3(.09, .83, .46)", "arrivedColor"),
+        ("float3(.65, .58, 1.)", "waypointColor"),
+        ("float3(1, .77, .25)", "goalColor"),
+        ("float3(.52, .87, 1)", "normalColor"),
+    ]:
+        if s[key] != DEFAULT[key]:
+            t = t.replace(src, color(s, key))
+    t = t.replace("paperAlpha = .72", f"paperAlpha = {s['plateAlpha'] / 100:.4f}")
+    t = t.replace(
+        "if(t.id==0 || t.id>=173)", "if(t.id==0 || t.id>=173 || skipID(t.id))"
+    )
+    filters = []
+    if not s["arrived"]:
+        filters.append("t.arrived")
+    if not s["approximate"]:
+        filters.append("t.approximate")
+    blocked = "||".join(filters or ["false"])
+    t = t.replace(
+        "bool pin=(bits&PIN_BIT)!=0;",
+        f"if({blocked})continue;bool pin=(bits&PIN_BIT)!=0;",
+    )
+    if not s["town"]:
+        t = t.replace(
+            "uint base=259+viewID*82;",
+            "uint town=wordAt(239);if(town==1||town==40||town==75||town==103||town==109)return 0;uint base=259+viewID*82;",
+        )
+    else:
+        t = t.replace(
+            "if (lv == 1 || lv == 40 || lv == 75 || lv == 103 || lv == 109) return 0;",
+            "",
+        )
+    t = t.replace(
+        "uint n = countbits(g.valid);",
+        f"""uint todo=g.valid;
+    [loop]while(todo){{
+        uint slot=firstbitlow(todo);todo&=todo-1;
+        Target t;if(!readTarget(g,slot,t)||skipID(t.id)||{blocked})g.valid&=~(1u<<slot);
+    }}
+    if(!g.valid)return 0;uint n = countbits(g.valid);""",
+    )
+    t = t.replace("q /= magnify;", f"q /= magnify*{s['markerScale'] / 100:.5f};")
+    t = t.replace(
+        "markerDistance(q + float2(halfWidth - 15., 0),",
+        f"markerDistance((q + float2(halfWidth - 15., 0))/{s['markerScale'] / 100:.5f},",
+    )
+    if not s["labels"]:
+        t = t.replace("if(layer.a==0. && label.id!=0)", "if(false)").replace(
+            "glyph = textCoverage(t.id, q - float2(14, 0));", "return 0;"
+        )
+        t = (
+            t.replace(".5 * labelWidth(min(guideLabel(slot), 172u)) + 20.", "22.")
+            .replace(".5 * labelWidth(min(guideLabel(second), 172u)) + 20.", "22.")
+            .replace("halfWidth - 15.", "halfWidth - 22.")
+            .replace("q.x + halfWidth < 28.", "true")
+        )
+    if not s["arrows"]:
+        t = (
+            t.replace("if(all(abs(q)<=reach))", "if(false)")
+            .replace("if (q.x + halfWidth < 28.)", "if (false)")
+            .replace("q - float2(14, 0)", "q")
+        )
+    pitch = 30 + s["rowGap"]
+    t = (
+        t.replace("17. - 34. * (rows - 2)", f"{pitch / 2} - {pitch}. * (rows - 2)")
+        .replace("y0 + 17) / 34", f"y0 + {pitch / 2}) / {pitch}")
+        .replace("y0 + 34 * row", f"y0 + {pitch} * row")
+    )
+    t = t.replace(
+        "halfWidth + 2. : -other - 2.",
+        f"halfWidth + {s['colGap'] / 2} : -other - {s['colGap'] / 2}",
+    )
+    t = t.replace(
+        "ADAPTIVE_MAX_WIDTH + 42.", f"ADAPTIVE_MAX_WIDTH + {42 + s['colGap'] / 2}"
+    )
+    t = t.replace("p.y< -125", "p.y< -260")
+    t = t.replace(
+        "float2 p=px-size*float2(.5,PANEL_Y);",
+        f"float2 p=(px-size*float2({0.5 + s['offsetX'] / 1000},PANEL_Y))/{s['panelScale'] / 100:.5f};",
+    )
+    t = t.replace("return ink;\n}", f"return ink*{s['navAlpha'] / 100:.5f};\n}}")
+    t = re.sub(r"\[branch\]\s*(?=if\s*\((?:true|false)\))", "", t)
+    return t.replace(
+        "ink.rgb/max(ink.a,.0001),ink.a",
+        "ink.rgb/max(ink.a,.0001),ink.a*" + str(s["navAlpha"] / 100),
+    )
+
+
+def monster(t, s):
+    t = t.replace(
+        "if(abs(px.x)<3 && px.y>11 && px.y<14)",
+        "if(false)"
+        if not s["diagnostics"]
+        else "if(abs(px.x)<3 && px.y>11 && px.y<14)",
+    )
+    if not s["monsters"]:
+        t = t.replace("float4 ink=drawMap(px);", "float4 ink=0;")
+    if not s["affixes"] or not s["immunities"]:
+        t = t.replace(
+            "uint mw=max(1u,countbits(mid))*n;",
+            "uint mw=max(1u,countbits(mid))*n;" if s["affixes"] else "uint mw=0;",
+        )
+        t = t.replace(
+            "uint iw=max(1u,countbits(top))*n;",
+            "uint iw=max(1u,countbits(top))*n;" if s["immunities"] else "uint iw=0;",
+        )
+        t = (
+            t.replace(
+                "uint width=middle+mw+sep+iw;",
+                "uint width=middle+mw+iw;if(width==0)return 0;",
+            )
+            .replace("else if(x<middle+mw+sep)", "else if(false)")
+            .replace("x-=middle+mw+sep;", "x-=middle+mw;")
+        )
+        t = t.replace(
+            "uint middle=first+(first!=0u?sep:0u);",
+            "uint middle=first+(first!=0u&&"
+            + str(int(s["affixes"] or s["immunities"]))
+            + "?sep:0u);",
+        )
+
+    t = t.replace(
+        "return markerColor(ink);",
+        f"return markerColor(ink)*float4(1,1,1,{s['monsterAlpha'] / 100:.4f});",
+    )
+    t = t.replace("float under=.76*", f"float under={s['monsterPlate'] / 100:.4f}*")
+    t = t.replace(
+        "float4 ink=drawMap(px);", f"float4 ink=drawMap(px/{s['mapScale'] / 100:.4f});"
+    )
+    t = t.replace(
+        "float4 circle(float2 d,uint m){",
+        f"float4 circle(float2 d,uint m){{d/={s['dotSize'] / 100:.4f};",
+    )
+    t = t.replace("result=crown(d);", f"result=crown(d/{s['crownSize'] / 100:.4f});")
+    t = t.replace("if(hot&&total)", "if(hot&&total)" if s["dots"] else "if(false)")
+    t = t.replace(
+        "if(onMark){",
+        "if(onMark && (type>=4u?SHOW_BOSS:(activeGold?SHOW_CROWN:SHOW_DOT))){",
+    )
+    t = t.replace("if(where&&type&&!label.w", "if(SHOW_NAMES&&where&&type&&!label.w")
+    t = t.replace("if(activeGold&&onLine){", "if(activeGold&&onLine&&SHOW_LINE){")
+    t = t.replace(
+        "uint value=flags&4095u;",
+        f"uint value=flags&{(63 if s['affixes'] else 0) | (4032 if s['immunities'] else 0)}u;",
+    )
+    if not s["family"]:
+        t = t.replace("uint title=demon?n:0u;", "uint title=0u;")
+    if not s["auras"]:
+        t = t.replace(
+            "bool hasAura=(aura==1u||aura==2u||aura==4u);", "bool hasAura=false;"
+        )
+    if s["markerTint"]:
+        t = t.replace(
+            "return circle(delta,mask);",
+            f"return float4({color(s, 'dotColor')},circle(delta,mask).a);",
+        )
+        t = t.replace(
+            "if(c.w)return c;",
+            f"if(c.w)return float4(type>=4u?{color(s, 'bossColor')}:(activeGold?{color(s, 'crownColor')}:{color(s, 'dotColor')}),c.w);",
+        )
+    defs = dict(
+        CROWN_ONLY=0,
+        FIXED_MARKER=not s["classColors"],
+        SHOW_BOSS=s["bosses"],
+        SHOW_CROWN=s["crowns"],
+        SHOW_DOT=s["dots"],
+        SHOW_NAMES=s["names"],
+        SHOW_LINE=s["affixes"] or s["immunities"] or s["auras"] or s["family"],
+    )
+    t = re.sub(r"\[branch\]\s*(?=if\s*\((?:true|false)\))", "", t)
+    return "".join(f"#define {k} {int(v)}\n" for k, v in defs.items()) + t
+
+
+def text_rows(archive, lang):
+    a = [int(x, 16) for x in re.findall(rb"0x([0-9a-f]+)u", archive.read("rows.txt"))]
+    if lang == "zhCN":
+        return a
+    # Preserve the original fixed-cell bounds for names, aura and affix abbreviations.
+    en = lang == "enUS"
+    symbols = (
+        [
+            "Cu",
+            "MS",
+            "St",
+            "Ph",
+            "Mg",
+            "Lt",
+            "Fi",
+            "Co",
+            "Po",
+            "S",
+            "I",
+            "Sp",
+            "W",
+            "B",
+            "M",
+            "|",
+        ]
+        if en
+        else list("저다돌물마번화냉독강면창날야모|")
+    )
+    titles = (
+        "Doll Soul Moon Andariel Duriel Mephisto Diablo Baal Izual Raven Griswold Radament Summoner Nihlathak Smith Hephasto CowKing Clone Talic Madawc Korlic"
+        if en
+        else "뼈우상 영혼 달군주 안다리엘 두리엘 메피스토 디아블로 바알 이주알 핏빛큰까마귀 그리스월드 라다먼트 소환사 니흘라탁 대장장이 헤파스토 젖소왕 바알분신 탈릭 마도크 콜릭"
+    ).split()
+    cells = (
+        [1] * 16
+        + [
+            2
+            + sum(
+                bit
+                for mask, bit in ((3678752, 1), (479442, 2), (2048, 4))
+                if mask >> i & 1
+            )
+            for i in range(1, 22)
+        ]
+        + [1] * 8
+    )
+    words = (
+        symbols
+        + titles
+        + (["D", "Fa", "Cv", "Cn", "(", ")", "-", "–"] if en else list("악광선집()-무"))
+    )
+    fontpath = typeface.SYSTEM / ("arialbd.ttf" if en else "malgun.ttf")
+    for n, delta in ((14, 0), (16, 196), (18, 452), (24, 776)):
+        start = 0
+        for label, count in zip(words, cells, strict=True):
+            font = ImageFont.truetype(str(fontpath), n - 2)
+            box = font.getbbox(label, stroke_width=1)
+            ink = Image.new("L", (box[2] - box[0], box[3] - box[1]))
+            ImageDraw.Draw(ink).text(
+                (-box[0], -box[1]),
+                label,
+                font=font,
+                fill=255,
+                stroke_width=1,
+                stroke_fill=28,
+            )
+            ink.thumbnail((n * count - 2, n - 2), Image.Resampling.LANCZOS)
+            img = Image.new("L", (n * count, n))
+            img.paste(ink, ((n * count - ink.width) // 2, (n - ink.height) // 2))
+            for cell in range(count):
+                first = a[(408 + start + cell) * 4] + delta
+                for j, v in enumerate(
+                    img.crop((cell * n, 0, (cell + 1) * n, n)).tobytes()
+                ):
+                    pos = first + j
+                    shift = 4 * (pos % 8)
+                    q = round(v * 14 / 255)
+                    a[pos // 8] = (a[pos // 8] & ~(15 << shift)) | (q << shift)
+            start += count
+        assert start == 94
+    return a
+
+
+def compile_files(s, archive, folder, work, progress):
+    read = lambda k: archive.read(k).decode("utf8")
     mode = s["mode"]
-    name = "NavWatch" + mode + "Load"
-    directory = Path(destination).resolve()
-    directory.mkdir(parents=True, exist_ok=True)
-    target = directory / name
+    full = mode == "Full"
+    edge = mode in ("Full", "Map")
+    atlas, widths = font_data(s, archive)
+    progress("编译导航布局")
+    if edge:
+        blob = folder / GRID
+        blob.write_bytes(
+            grid_shader(blob.read_bytes(), archive.read("settings.ll"), s, work, widths)
+        )
+    if full:
+        path = folder / "data/global/ui/layouts/hudpanelhd.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(archive.read("hud.json"))
+        runs = sprite(archive, atlas, folder)
+    if not full:
+        defines = dict(
+            NAV_STYLE=2 if edge else 1,
+            CACHED=1,
+            MINI_MAP=int(edge),
+            RANGE_FACTOR=0.8,
+            BOTTOM_RESERVE=240,
+            PANEL_Y=(0.347 if mode == "Head" else 0.597) + s["offsetY"] / 1000,
+            FOLLOW_MAP=int(s["followMap"]),
+            MAP_SIDE=list(SIDES).index(s["hiddenPosition"]),
+        )
+        code = "".join(f"#define {k} {v}\n" for k, v in defines.items()) + read(
+            "Map.hlsl" if edge else "Head.hlsl"
+        )
+        font = "static const uint WAYPOINT_ID=167;\n" + atlas.replace(
+            '#include "adaptive.hlsli"', read("sampler.hlsli")
+        )
+        code = navigation(
+            code.replace("@@atlas@@", font).replace("@@widths@@", widths), s
+        )
+        compiled = d3dcompile.compile_resolve(code)
+        (folder / COMPOSE).write_bytes(
+            grid_link.compose(archive.read("compose.bin"), compiled)
+        )
+    progress("编译小地图标记和文字")
+    code = read("full.hlsl" if full else "monsters.hlsl")
+    if full:
+        code = navigation(
+            code.replace("@@runs@@", runs).replace("@@widths@@", widths), s
+        )
+    code = monster(code, s)
+    compiled = d3dcompile.compile_resolve(code)
+    rows = text_rows(archive, s["language"])
+    (folder / UI).write_bytes(grid_link.ui(archive.read("ui.bin"), compiled, rows))
+
+
+def export(values, destination, progress=lambda _: None):
+    s = settings(values)
+    base = Path(destination).resolve()
+    base.mkdir(parents=True, exist_ok=True)
+    target = base / "D2RNav"
     if target.exists():
-        raise FileExistsError(f"{name} 已存在，请选择另一个输出目录。")
+        raise FileExistsError("此处已有 D2RNav。请选择其他父目录，原有文件不会被覆盖。")
     with (
-        zipfile.ZipFile(ASSETS / "navwatch.zip") as archive,
-        tempfile.TemporaryDirectory(dir=directory) as temp,
+        zipfile.ZipFile(ASSETS / "render.zip") as archive,
+        tempfile.TemporaryDirectory(dir=base) as tmp,
     ):
-        catalog = json.loads(archive.read("catalog.json"))
-        entry = catalog["packages"][name]
-        entries = entry["entries"].copy()
-        if mode == "Full":
-            variant = f"full{int(s['diagnostics'])}{int(s['labels'])}"
-            entries[UI] = catalog["variants"][variant]
-        else:
-            variant = (
-                "map" + ("follow" if s["followMap"] else s["hiddenPosition"])
-                if mode == "Map"
-                else mode + str(s["offset"])
-            )
-            entries[COMPOSE] = catalog["variants"][variant]
-        work = Path(temp)
-        root = work / name / (name + ".mpq")
-        total = hashlib.sha256()
-        for key, expected in sorted(entries.items()):
-            data = archive.read(expected)
-            if hashlib.sha256(data).hexdigest() != expected:
-                raise ValueError("资源校验失败 " + key)
-            if key == GRID and mode == "Full":
-                data = grid_shader(data, archive.read("settings.ll"), s, work)
-            dest = root / key
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_bytes(data)
-            if dest.read_bytes() != data:
-                raise OSError("回读失败 " + key)
-            total.update(key.encode() + b"\0" + hashlib.sha256(data).digest())
-        digest = total.hexdigest()
-        if s == DEFAULT | {"mode": mode} and digest != entry["sha256"]:
-            raise ValueError("默认配置生成结果与构建基准不一致")
-        (work / name).rename(target)
-    return target, digest
-
-
-def window(parent, ui):
-    import tkinter as tk
-    from concurrent.futures import ThreadPoolExecutor
-    from tkinter import filedialog, messagebox, ttk
-
-    top = tk.Toplevel(parent)
-    top.title("NavWatch  ·  导航与怪物地图")
-    top.configure(bg=ui.PAGE)
-    top.transient(parent)
-    top.grab_set()
-    top.resizable(False, False)
-    panel = ui.frame(top, ui.PANEL)
-    panel.pack(padx=14, pady=14, fill="both", expand=True)
-    ui.label(panel, "NavWatch", ui.GOLD, 16, True).pack(
-        anchor="w", padx=20, pady=(14, 1)
-    )
-    ui.label(panel, "独立配置  ·  松散文件  ·  含怪物标记与词缀", ui.MUTED, 10).pack(
-        anchor="w", padx=20
-    )
-    items = {
-        k: (tk.BooleanVar if isinstance(v, bool) else tk.StringVar)(top, value=v)
-        for k, v in DEFAULT.items()
-    }
-    modes = ui.frame(panel)
-    modes.pack(fill="x", padx=18, pady=(16, 6))
-    body = ui.frame(panel)
-    body.pack(fill="x", padx=18)
-    output = tk.StringVar(top)
-
-    def preview(*_):
-        canvas.delete("all")
-        canvas.create_rectangle(0, 0, 432, 243, fill="#121619", outline="")
-        try:
-            s = profile()
-        except (ValueError, tk.TclError):
-            return
-        x, y = 216, 121.5
-        mode = s["mode"]
-        if mode == "Full":
-            rx = x * s["rangeX"] / 100
-            ry = y * s["rangeY"] / 100
-            floor = 243 - s["bottom"] * 0.225
-            canvas.create_rectangle(0, floor, 432, 243, fill="#322b22", outline="")
-            canvas.create_rectangle(
-                x - rx, y - ry, x + rx, min(y + ry, floor), outline=ui.GOLD, dash=(5, 3)
-            )
-            canvas.create_text(x, 233, text="底部预留", fill=ui.MUTED)
-            for xx, yy, txt in [(x + rx, y, "出口"), (x, min(y + ry, floor), "小站")]:
-                canvas.create_text(xx, yy, text="▶" if xx > x else "▼", fill=ui.GOLD)
-                if s["labels"]:
-                    canvas.create_text(xx - 24, yy - 12, text=txt, fill=ui.TEXT)
-        elif mode == "Map":
-            pos = s["hiddenPosition"]
-            if s["followMap"]:
-                canvas.create_text(x, 68, text="关图后隐藏导航", fill=ui.MUTED)
-            else:
-                if pos != "center":
-                    x, y = (72 if pos == "left" else 360), 41
-                w, h = (96, 56) if pos == "center" else (64, 32)
-                canvas.create_rectangle(
-                    x - w, y - h, x + w, y + h, outline=ui.GOLD, dash=(4, 2)
-                )
-        else:
-            yy = 243 * ((0.347 if mode == "Head" else 0.597) + s["offset"] / 1000)
-            canvas.create_text(x, yy, text="◀  出口      小站  ▶", fill=ui.GOLD)
-        canvas.create_text(x, y, text="✦", fill="#81d8e1", font=(ui.FONT, 13))
-        output.set("-mod NavWatch" + mode + "Load -txt")
-
-    canvas = tk.Canvas(panel, width=432, height=243, highlightthickness=0)
-    canvas.pack(pady=10, padx=20)
-    ui.label(panel, "范围示意  ·  底部预留按 1080p 等比换算", ui.MUTED, 9).pack(
-        anchor="w", padx=20
-    )
-    tk.Label(
-        panel, textvariable=output, bg=ui.PANEL, fg=ui.GOOD, font=("Consolas", 11)
-    ).pack(anchor="w", padx=20, pady=8)
-
-    def profile():
-        return settings({k: type(v)(items[k].get()) for k, v in DEFAULT.items()})
-
-    def tick(row, key, title):
-        tk.Checkbutton(
-            row,
-            text=title,
-            variable=items[key],
-            command=preview,
-            bg=ui.PANEL,
-            fg=ui.TEXT,
-            activebackground=ui.PANEL,
-            activeforeground=ui.TEXT,
-            selectcolor=ui.TILE,
-            font=(ui.FONT, 10),
-        ).pack(side="left")
-
-    def row():
-        r = ui.frame(body)
-        r.pack(fill="x", pady=3)
-        return r
-
-    def select(mode):
-        items["mode"].set(mode)
-        for w in body.winfo_children():
-            w.destroy()
-        for k, b in choices.items():
-            b.configure(fg=ui.GOLD if k == mode else ui.MUTED)
-        if mode == "Full":
-            for key, title in [
-                ("rangeX", "水平范围 %"),
-                ("rangeY", "垂直范围 %"),
-                ("bottom", "底部预留 px"),
-            ]:
-                r = row()
-                ui.label(r, title).pack(side="left")
-                lo, hi = RANGES[key]
-                tk.Spinbox(
-                    r,
-                    from_=lo,
-                    to=hi,
-                    width=5,
-                    textvariable=items[key],
-                    font=(ui.FONT, 10),
-                    bg=ui.TILE,
-                    fg=ui.TEXT,
-                    buttonbackground=ui.LINE,
-                ).pack(side="right")
-                tk.Scale(
-                    r,
-                    from_=lo,
-                    to=hi,
-                    variable=items[key],
-                    orient="horizontal",
-                    length=242,
-                    showvalue=False,
-                    bg=ui.PANEL,
-                    highlightthickness=0,
-                    troughcolor=ui.TILE,
-                    activebackground=ui.GOLD,
-                ).pack(side="right", padx=6)
-            r = row()
-            tick(r, "labels", "目标文字")
-            tick(r, "diagnostics", "玩家图标下方状态提示")
-        elif mode == "Map":
-            tick(row(), "followMap", "随小地图开关显示")
-            r = row()
-            ui.label(r, "关图后的回退位置").pack(side="left")
-            for k, v in POSITIONS.items():
-                ui.button(
-                    r, v, lambda k=k: items["hiddenPosition"].set(k), flat=True
-                ).pack(side="left", padx=5)
-            tk.Label(
-                row(), textvariable=items["hiddenPosition"], bg=ui.PANEL, fg=ui.GOLD
-            ).pack(side="left")
-        else:
-            r = row()
-            ui.label(r, "垂直偏移  ·  千分之屏高").pack(side="left")
-            ttk.Combobox(
-                r,
-                textvariable=items["offset"],
-                values=OFFSETS,
-                state="readonly",
-                width=9,
-            ).pack(side="right")
-        preview()
-
-    choices = {}
-    for key, title in MODES.items():
-        choices[key] = ui.button(modes, "  " + title + "  ", lambda k=key: select(k))
-        choices[key].pack(side="left", padx=2, expand=True, fill="x")
-    for v in items.values():
-        v.trace_add("write", preview)
-
-    def load():
-        path = filedialog.askopenfilename(
-            parent=top, filetypes=[("NavWatch", "*.json")]
-        )
-        if path:
-            try:
-                s = settings(json.loads(Path(path).read_text(encoding="utf-8-sig")))
-            except (ValueError, OSError, TypeError) as exc:
-                return messagebox.showerror("配置无效", str(exc), parent=top)
-            for key, value in s.items():
-                items[key].set(value)
-            select(s["mode"])
-
-    def save():
-        path = filedialog.asksaveasfilename(
-            parent=top, defaultextension=".json", initialfile="NavWatch.json"
-        )
-        if path:
-            Path(path).write_text(json.dumps(profile(), indent=2), encoding="utf8")
-
-    def generate():
-        s = profile()
-        dest = filedialog.askdirectory(
-            parent=top, title="选择输出父目录，例如游戏的 mods 目录"
-        )
-        if not dest:
-            return
-        for button in actions.winfo_children():
-            button.configure(state="disabled")
-        pool = ThreadPoolExecutor(1)
-        task = pool.submit(export, s, dest)
-        top.protocol("WM_DELETE_WINDOW", lambda: None)
-
-        def done():
-            if not task.done():
-                top.after(70, done)
-                return
-            pool.shutdown()
-            top.protocol("WM_DELETE_WINDOW", top.destroy)
-            for button in actions.winfo_children():
-                button.configure(state="normal")
-            try:
-                path, digest = task.result()
-            except (
-                OSError,
-                ValueError,
-                RuntimeError,
-                subprocess.SubprocessError,
-                zipfile.BadZipFile,
-            ) as exc:
-                return messagebox.showerror("导出失败", str(exc), parent=top)
-            messagebox.showinfo(
-                "已校验全部文件",
-                f"{path}\n\n-mod {path.name} -txt\n\nSHA-256\n{digest}",
-                parent=top,
-            )
-
-        done()
-
-    actions = ui.frame(panel)
-    actions.pack(fill="x", padx=18, pady=(0, 16))
-    ui.button(actions, "导入配置", load, flat=True).pack(side="left")
-    ui.button(actions, "保存配置", save, flat=True).pack(side="left")
-    ui.button(actions, " 导出松散目录 ", generate, primary=True).pack(side="right")
-    select("Full")
+        root = Path(tmp) / "D2RNav/D2RNav.mpq"
+        progress("准备 D2RNav 资源")
+        for key in archive.namelist():
+            if key.startswith("mod/"):
+                path = root / key[4:]
+                path.parent.mkdir(exist_ok=True, parents=True)
+                path.write_bytes(archive.read(key))
+        (root / "modinfo.json").write_bytes(b'{"name":"D2RNav","savepath":"../"}')
+        compile_files(s, archive, root, Path(tmp), progress)
+        progress("校验文件")
+        h = digest(root)
+        root.parent.rename(target)
+    return target, h

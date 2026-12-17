@@ -8,18 +8,17 @@ from tkinter import colorchooser, filedialog, messagebox, ttk
 import unicodedata
 
 from desktop_common import LANGUAGES, language_keys, switch_language, base_names
-import render
 import styles
 import translations
 import typeface
 
 
-SAMPLES = tuple(i for i, _, _ in render.SHOWCASE)
-ARRIVED = {i for i, x, y in render.SHOWCASE if x*x + y*y <= 16}
+SAMPLES = (81, 167, 166, 92, 94)
+ARRIVED = {94}
 IDS = tuple(dict.fromkeys((*SAMPLES, *(i for i, v in enumerate(styles.NAMES) if v))))
 KINDS = {"quest": "任务", "boss": "首领", "normal": "普通目标", "waypoint": "小站"}
 VIEWS = ("全部目标", "预览中的目标", "已隐藏", "已修改", "翻译匹配", "需手动核对")
-MODES = {"head": "头顶", "feet": "脚下", "edge": "边缘"}
+MODES = {"Full": "全屏", "Map": "小地图", "Head": "头顶", "Feet": "脚下", "head": "头顶", "feet": "脚下", "edge": "边缘"}
 
 
 def _valid(text):
@@ -111,6 +110,9 @@ class TargetDraft:
     def validate(self):
         if error := self.problem():
             raise ValueError(error)
+        if self.style["mode"] in ("Full", "Map", "Head", "Feet"):
+            typeface.validate_names([self.name(i) for i in range(len(styles.NAMES))])
+            return
         names = styles.validate(self.style)
         typeface.atlas(names, self.style, self.style["mode"])
 
@@ -539,7 +541,7 @@ class TargetWindow(tk.Toplevel):
             self._color(m.color(i))
             self.hidden.set(i in m.style["hidden"])
             hint = ("仅用于展示首领样式。" if i == styles.DEMO_BOSS else
-                    "预览中已抵达，优先使用抵达颜色。" if i in ARRIVED else
+                    "预览中已抵达，可单独指定颜色。" if i in ARRIVED else
                     "名称留空后使用默认名称。")
             self.hint.configure(text=hint)
             info = m.matches.get(i)

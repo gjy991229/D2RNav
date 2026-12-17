@@ -1,90 +1,100 @@
-"""CLI acceptance test. Compare all generated files to the local loose build."""
+"""Compare loose EXE exports with local renderer output in an isolated directory."""
 
 import hashlib
 import json
+import secrets
+import random
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
 
-from .build import link, out, root
-from .graphics import L
-
-
-def digest(folder):
-    h = hashlib.sha256()
-    for key in sorted(
-        p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()
-    ):
-        h.update(
-            key.encode() + b"\0" + hashlib.sha256((folder / key).read_bytes()).digest()
-        )
-    return h.hexdigest()
+from tools.display import navwatch as renderer
 
 
 def verify():
-    load = out / "load"
-    results = {}
-    exe = root / "developer/D2RNavBuilder.exe"
-    for mode in ["Full", "Map", "Head", "Feet", "Custom"]:
-        custom = mode == "Custom"
-        s = (
-            {"mode": mode}
-            if not custom
-            else {
-                "mode": "Full",
-                "rangeX": 91,
-                "rangeY": 73,
-                "bottom": 285,
-                "diagnostics": False,
-                "labels": False,
-            }
-        )
-        with tempfile.TemporaryDirectory(dir=load, prefix="验证-") as tmp:
-            directory = Path(tmp)
-            profile = directory / "profile.json"
-            profile.write_text(json.dumps(s))
-            subprocess.run(
-                [exe, "--navwatch", profile, directory], check=True, timeout=120
-            )
-            name = "NavWatch" + s["mode"] + "Load"
-            dest = directory / name / (name + ".mpq")
-            actual = digest(dest)
-            if custom:
-                link(0.91, 285, 73)
-                try:
-                    assert (
-                        L.part(
-                            (dest / "data/hd/shaders/cs_light_grid_c.bin").read_bytes(),
-                            0,
-                        )
-                        == (out / "grid.dxil").read_bytes()
-                    )
-                    from .graphics import release
-                    from .hud import hud
+    work = renderer.ASSETS
+    exe = work.parents[2] / "developer/D2RNavBuilder.exe"
+    results = {"exe": hashlib.sha256(exe.read_bytes()).hexdigest(), "checks": {}}
+    from .release import OUT
 
-                    hud(False, False)
-                    assert (dest / "data/hd/shaders/ps_ui_p.bin").read_bytes() == (
-                        release / "full.bin"
-                    ).read_bytes()
-                    base = load / "mods" / name / (name + ".mpq")
-                    delta = [
-                        f.relative_to(base).as_posix()
-                        for f in base.rglob("*")
-                        if f.is_file()
-                        and f.read_bytes() != (dest / f.relative_to(base)).read_bytes()
-                    ]
-                    assert sorted(delta) == [
-                        "data/hd/shaders/cs_light_grid_c.bin",
-                        "data/hd/shaders/ps_ui_p.bin",
-                    ]
-                finally:
-                    link()
-                    hud()
+    seed = secrets.randbits(32)
+    results["seed"] = seed
+    rng = random.Random(seed)
+    packages = json.loads((OUT / "manifest.json").read_text())["packages"]
+    sampled = [
+        rng.choice([p for p in packages if p["language"] == lang])
+        for lang in renderer.LANGS
+    ]
+    profiles = {
+        item["file"]: {"mode": item["mode"], "language": item["language"]}
+        for item in sampled
+    }
+    profiles["Full"] = {}
+    for mode in renderer.MODES:
+        custom = {k: rng.randint(*limits) for k, limits in renderer.RANGES.items()}
+        custom.update(
+            mode=mode,
+            language=rng.choice(list(renderer.LANGS)),
+            hidden=rng.sample(range(1, 80), 3),
+            targetColors={"81": f"#{rng.randrange(1 << 24):06x}"},
+            renames={"81": "Upper City"},
+            labelsByLocale={"compact": {"81": "Upper"}},
+            **{
+                key: rng.choice([True, False])
+                for key in (
+                    "affixes",
+                    "immunities",
+                    "crowns",
+                    "dots",
+                    "followMap",
+                    "markerTint",
+                )
+            },
+        )
+        profiles["custom-" + mode] = custom
+    print("seed", seed, flush=True)
+    with tempfile.TemporaryDirectory(prefix="D2RNav-验证-") as tmp:
+        base = Path(tmp)
+        portable = shutil.copyfile(exe, base / exe.name)
+        for name, settings in profiles.items():
+            dest = base / name
+            profile = base / "settings.json"
+            profile.write_text(json.dumps(settings), encoding="utf-8")
+            subprocess.run(
+                [portable, "--export", profile, dest], cwd=base, check=True, timeout=180
+            )
+            folder = dest / "D2RNav/D2RNav.mpq"
+            actual = renderer.digest(folder)
+            if name.endswith(".zip"):
+                expected = next(p["tree"] for p in sampled if p["file"] == name)
             else:
-                assert actual == digest(load / "mods" / name / (name + ".mpq"))
-            results[mode] = {"profile": s, "sha256": actual, "matches": True}
-            print(mode, actual, flush=True)
-    (load / "builder-validation.json").write_text(json.dumps(results, indent=2))
+                _, expected = renderer.export(settings, dest / "local")
+            if actual != expected:
+                raise RuntimeError(f"{name}: {actual} != {expected}")
+            if name == "Full":
+                baseline = (
+                    work.parent / "load/mods/NavWatchFullLoad/NavWatchFullLoad.mpq"
+                )
+
+                def files(root):
+                    return {
+                        p.relative_to(root): hashlib.sha256(p.read_bytes()).digest()
+                        for p in root.rglob("*")
+                        if p.is_file() and p.name != "modinfo.json"
+                    }
+
+                if files(folder) != files(baseline):
+                    raise RuntimeError("Full baseline mismatch")
+            results["checks"][name] = {
+                "profile": settings,
+                "exe": actual,
+                "local": expected,
+            }
+            print(name, actual, flush=True)
+    (work / "validation.json").write_text(
+        json.dumps(results, indent=2), encoding="utf-8"
+    )
 
 
 if __name__ == "__main__":

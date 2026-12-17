@@ -1,8 +1,8 @@
-# NavWatch 双求解组实验版
+# D2RNav 双求解组构建与回放
 
-基于 D2RNav 2.2.1（eb88d12）与 MonsterWatchPrism 7514ad1 的 Map / Prism 样式。只构建独立测试包。三个正式包保持原样，生成器增加独立的 NavWatch 入口。
+基于 D2RNav 2.2.1（eb88d12）与 MonsterWatchPrism 7514ad1。编辑器统一导出 D2RNav，启动参数为 `-mod D2RNav -txt`，详见[编辑器说明](../../developer/README.md)。下列 NavWatch 名称仅供本地回放基准使用。
 
-## 使用
+## 本地基准
 
 输出位于 artifacts/grid/load/mods，按需复制对应模组文件夹到游戏 mods。后缀 .mpq 是游戏要求的目录名，所有资源均为松散文件。每次仅选择一行启动参数。此版本没有安装脚本。
 
@@ -35,7 +35,7 @@ Source 不再加载自定义 warlockdemontorso 叠加光源，删除了绑定灯
 
 ## 构建与复现
 
-从 D2RNav 仓库根目录执行以下命令。可选参数直接影响生成的着色器。EXE 左上方的 NavWatch 入口可以导出独立的四种松散目录。
+从 D2RNav 仓库根目录执行以下命令。可选参数直接影响生成的着色器。
 
 ```powershell
 python -m tools.grid

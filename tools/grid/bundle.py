@@ -1,78 +1,92 @@
-"""Create the standalone builder's deduplicated archive from verified loose outputs."""
+"""Prepare the unified portable editor from the last validated integrated build."""
 
 import json
+import re
 import shutil
 import zipfile
-from hashlib import sha256
 
-from .build import hd, out, sdk
-from .graphics import L, compile_ui, release
-from .hud import hud
+from .build import hd, here, out, sdk
+from .graphics import DISPLAY, RENDER, WF, L, labels, release
+
+
+def expand(source, folders):
+    def include(match):
+        name = match[1]
+        if name in ("widths.hlsli", "atlas.hlsli"):
+            return "@@" + name.split(".")[0] + "@@"
+        for directory in folders:
+            path = directory / name
+            if path.exists():
+                return expand(path.read_text(encoding="utf8"), folders)
+        raise FileNotFoundError(name)
+
+    return re.sub(r'^[ \t]*#include "([^"]+)"', include, source, flags=re.MULTILINE)
 
 
 def bundle():
-    target = out / "load/builder"
+    target = out / "studio"
     target.mkdir(exist_ok=True)
-    variants = {}
-    for diag in (False, True):
-        for text in (False, True):
-            hud(diag, text)
-            variants[f"full{int(diag)}{int(text)}"] = (
-                release / "full.bin"
-            ).read_bytes()
-    for follow, side in [(True, 0), (False, 1), (False, 2), (False, 0)]:
-        compile_ui("Map", follow=follow, side=side)
-        variants[
-            "map" + ("follow" if follow else ("center", "left", "right")[side])
-        ] = (out / "Map" / L.COMPOSE).read_bytes()
-    for mode, default in [("Head", 347), ("Feet", 597)]:
-        for dy in (-120, -60, -30, 30, 60, 120, 0):
-            compile_ui(mode, panel_y=(default + dy) / 1000)
-            variants[mode + str(dy)] = (out / mode / L.COMPOSE).read_bytes()
-    manifest = json.loads((out / "load/manifest.json").read_text())
+    base = out / "load/mods/NavWatchFullLoad/NavWatchFullLoad.mpq"
+    stub = release / "stub"
     with zipfile.ZipFile(
-        target / "navwatch.zip", "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6
+        target / "render.zip", "w", compression=zipfile.ZIP_DEFLATED
     ) as z:
-        seen = set()
-
-        def store(raw):
-            h = sha256(raw).hexdigest()
-            if h not in seen:
-                z.writestr(h, raw)
-                seen.add(h)
-            return h
-
-        for name, item in manifest["packages"].items():
-            base = out / "load/mods" / name / (name + ".mpq")
-            files = {}
-            digest = sha256()
-            for key in sorted(
-                p.relative_to(base).as_posix() for p in base.rglob("*") if p.is_file()
-            ):
-                files[key] = store((base / key).read_bytes())
-                digest.update(key.encode() + b"\0" + bytes.fromhex(files[key]))
-            assert digest.hexdigest() == item["sha256"]
-            item["entries"] = files
-            mode = name[8:-4]
-            k = {
-                "Full": "full11",
-                "Map": "mapcenter",
-                "Head": "Head0",
-                "Feet": "Feet0",
-            }[mode]
-            assert (
-                store(variants[k])
-                == files[
-                    "data/hd/shaders/"
-                    + ("ps_ui_p.bin" if mode == "Full" else L.COMPOSE)
-                ]
-            )
-        manifest["variants"] = {k: store(raw) for k, raw in variants.items()}
-        z.writestr("catalog.json", json.dumps(manifest))
+        for path in sorted(base.rglob("*")):
+            if not path.is_file():
+                continue
+            key = path.relative_to(base).as_posix()
+            if "navwatch_full" in key:
+                if key.endswith("full.sprite"):
+                    z.writestr("sprite.header", path.read_bytes()[:40])
+            elif key.endswith("hudpanelhd.json"):
+                z.write(path, "hud.json")
+            elif not key.endswith(("ps_ui_p.bin", "modinfo.json")):
+                z.write(path, "mod/" + key)
+        z.write(release / "ui_original.bin", "ui.bin")
+        z.write(hd / L.COMPOSE, "compose.bin")
         z.write(out / "settings.ll", "settings.ll")
+        z.write(DISPLAY / "adaptive.hlsli", "sampler.hlsli")
+        z.write(release / "prism_rows.hlsli", "rows.txt")
+        for lang in ("zhCN", "enUS", "koKR"):
+            names = labels(
+                None if lang == "zhCN" else DISPLAY / "locales" / (lang + ".json")
+            )
+            z.writestr(lang + ".json", json.dumps(names, ensure_ascii=False))
+        full = (stub / "full_ui.hlsl").read_text()
+        assert "if(abs(px.x)<3" in full and "if(layer.a==0." in full
+        full = re.sub(
+            r"#define ADAPTIVE_TEXT.*?#define FONT_OFFSET \d+u",
+            "@@runs@@",
+            full,
+            flags=re.DOTALL,
+        )
+        full = re.sub(
+            r"static const uint4 captionSizes.*?float reserveHeight[^\n]+",
+            "@@widths@@",
+            full,
+            flags=re.DOTALL,
+        )
+        z.writestr("full.hlsl", expand(full, [stub]))
+        z.writestr("monsters.hlsl", expand((stub / "map_ui.hlsl").read_text(), [stub]))
+        for mode in ("Head", "Map"):
+            z.writestr(
+                mode + ".hlsl",
+                expand(
+                    (here / "compose.hlsl").read_text(),
+                    [
+                        out / mode,
+                        WF,
+                        WF / "core",
+                        RENDER,
+                        RENDER / "edge",
+                        DISPLAY,
+                        WF / "hd",
+                    ],
+                ),
+            )
     for src in [hd / "shader_tool.exe", sdk / "dxcompiler.dll", sdk / "dxil.dll"]:
         shutil.copy2(src, target / src.name)
-    print("Bundle", target, len(seen), len(variants))
+    print(target)
 
 
 if __name__ == "__main__":
