@@ -134,6 +134,9 @@ def resources(folder):
             os.environ["LINK"] = old_link
     for name in ("app.ico", "NOTICE.txt", "offscreen.exe"):
         files[f"tools/display/{name}"] = folder / name
+    watch=ROOT / "artifacts/grid/load/builder"
+    for name in ("navwatch.zip","shader_tool.exe","dxcompiler.dll","dxil.dll"):
+        files["navwatch/"+name]=watch/name
     for src in files.values():
         if not src.is_file():
             raise FileNotFoundError(src)
@@ -150,7 +153,7 @@ def audit(binary, resources):
             raise RuntimeError(f"Missing or altered embedded resource {target}")
     pyz, = [k for k in archive.toc if k.lower().endswith(".pyz")]
     modules = set(archive.open_embedded_archive(pyz).toc)
-    required = {"compiler", "d3dcompile", "styles", "exporter", "render", "translations", "nav",
+    required = {"navwatch", "compiler", "d3dcompile", "styles", "exporter", "render", "translations", "nav",
                 "typeface", "adaptive", "edge_bounds", "ctypes", "concurrent.futures.thread",
                 "desktop_common", "desktop_engine", "desktop_targets", "desktop_preview",
                 "PIL.ImageTk", "PIL.PngImagePlugin", "PIL.ImageFont", "tkinter", "tkinter.ttk",

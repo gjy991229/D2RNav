@@ -10,6 +10,7 @@ from tkinter import colorchooser, filedialog, messagebox, ttk
 from PIL import Image, ImageDraw, ImageTk
 
 import desktop_engine as engine
+import navwatch
 from desktop_common import (LANGUAGES, base_names, language_keys, profile_bytes,
                             read_profile, switch_language, write_output)
 from desktop_preview import Preview
@@ -192,6 +193,7 @@ class Builder:
         logo.create_oval(15,15,19,19,fill=PANEL,outline="")
         label(brand,"D2RNav",size=14,bold=True).pack(side="left")
         label(brand,"   /    样式生成器",MUTED).pack(side="left")
+        button(brand,"NavWatch",lambda:navwatch.window(self.root,sys.modules[__name__])).pack(side="left",padx=(10,0))
         bar.columnconfigure(0,weight=1)
         bar.columnconfigure(2,weight=1)
         tabs = frame(bar,TILE)
@@ -724,7 +726,10 @@ class Builder:
 def main():
     args=sys.argv[1:]
     if args:
-        if len(args)==2 and args[0]=="--self-test" and args[1].lower().endswith(".json"):
+        if len(args)==3 and args[0]=="--navwatch":
+            import json
+            navwatch.export(json.loads(Path(args[1]).read_text(encoding="utf-8-sig")),args[2])
+        elif len(args)==2 and args[0]=="--self-test" and args[1].lower().endswith(".json"):
             engine.verify_all(Path(args[1]))
         elif len(args)==3 and args[0]=="--export" and args[2].lower().endswith(".zip"):
             profile=read_profile(args[1])
