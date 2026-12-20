@@ -1,0 +1,112 @@
+#include "transport.hlsli"
+#include "markers.hlsli"
+#include "navigation.hlsli"
+
+float4 main(float4 position:SV_Position,float2 uv:TEXCOORD0):SV_Target{
+ uint w,h;atlas.GetDimensions(w,h);
+ uint now=env[49].z;
+ [branch]if((w==6144&&h==2160)||(w==3072&&h==1080)){
+    float scale=rcp(max(.0001,abs(ddy(uv.y))*1080.));
+    float2 local=(uv-.5)*float2(3072,1080);
+    // Only prefilter on coverage. No text or target is drawn until the full
+    // original header and independent N stamp have passed.
+    [branch]if(p3HasField()){
+    uint iy=min(uint(saturate(.5+local.y/1080.)*36.),35u);
+    uint yMask=p3NByte(59u+iy/4u,iy&3u);
+    [branch]if(yMask){
+    float2 size=float2(asfloat(p3FastWord(2u,124u)),1080.);
+    [branch]if(size.x>=640.&&size.x<=8000.){
+    float2 origin=.5*size;
+    uint ix=min(uint(saturate(.5+local.x/size.x)*64.),63u);
+    [branch]if(yMask&p3NByte(43u+ix/4u,ix&3u)){
+    P3Stream nav=p3Packet(2u,now);
+    [branch]if(nav.state==0u&&nav.mode==0x57460103u){
+       float4 ink=renderPins(local+origin,origin,0,0,scale,0,size);
+       if(ink.a>0)return float4(ink.rgb/max(ink.a,.0001),ink.a);
+    }
+    }}}}
+    discard;
+ }
+ bool low=w==7968&&h==668;
+ [branch]if(low||(w==15920&&h==1332)){
+   float2 q=uv*float2(w,h);
+   float pitch=low?996:1990;
+   uint frame=uint(floor((q.x+.5)/pitch));
+   float2 center=float2(frame*pitch+(low?497:994),low?332.5:665);
+   float2 px=(q-center)*(low?.9375:.46875);
+   mapPixelsPerUnit=rcp(max(float2(abs(ddx(px.x)),abs(ddy(px.y))),.001));
+   [branch]if(frame==0u&&all(abs(px)<float2(452,305))){
+      bool haveField=p3HasField();
+      P3Stream g=p3Volume(now),b=p3Empty();
+      [branch]if(g.state==0u && g.stamp!=now && haveField && !p4GridOnly()){
+        [branch]if(p3Raw(928u)==(now&7u))b=p3Packet(1u,now);
+      }
+      uint route=p3Pick(b,g);
+      [branch]if(route!=0u||haveField){
+         p3UseGrid=(route==2u);
+         uint camera;
+         [branch]if(p3UseGrid)camera=p3Grid(104u);
+         else camera=p3FastWord(1u,104u);
+         float2 dimensions=float2(camera&65535u,camera>>16);
+
+    precise float2 mapPx=px;
+    float2 size=float2(1080.*dimensions.x/max(1.,dimensions.y),1080.);
+    if(dimensions.y>0. && size.x>=640. && size.x<=8000.){
+      float2 pivot=position.xy/mapPixelsPerUnit-px;
+      bool right=pivot.x>size.x;
+      bool mini=right || pivot.y<445. || (pivot.x<size.x*.40 && pivot.y<490.);
+      // Reconstruct the player quad's screen origin independently of the target.
+      // Only the reference point snaps to pixels. Keep subpixel target offsets.
+      float2 observed=round(position.xy-px*mapPixelsPerUnit);
+      float2 home=mini?float2(right?5./6.:1./6.,1./6.):.5;
+      // Recover a whole viewport height, not a rounded texel scale. At 900p
+      // a 1/120 step misplaced the right corner by eight physical pixels.
+      // The native miniTileScale is 1/2; the HD atlas pitch is 15/16.
+      float tileScale=mini?.5:1.;
+      float unitScale=mapPixelsPerUnit.y/tileScale;
+      float2 nominal=size*home;
+      // Distinguish the two possible atlas pitches using scale before
+      // position. Moving the map changes position but not the measured scale.
+      float rawHeight=unitScale*1080.;
+      float cameraHeight=dimensions.y;
+      // Try a nearby quarter-step UI ratio, but only accept a viewport matched
+      // to within four physical pixels. Otherwise use the measured geometry.
+      float ratio=clamp(round(3.875*rawHeight/max(cameraHeight,1.)),4.,8.)*.25;
+      float viewport=round(cameraHeight*ratio);
+      bool hd=abs(rawHeight*.9375-viewport)<4. ||
+              (abs(rawHeight-viewport)>=4. && abs(observed.x-nominal.x*unitScale*.9375)<abs(observed.x-nominal.x*unitScale));
+      float pitchScale=hd?.9375:1.;
+      float inferred=rawHeight*pitchScale;
+      float scale=(abs(inferred-viewport)<4.?viewport:round(inferred))/1080.;
+      float pixelsPerUnit=scale*tileScale/pitchScale;
+      float2 ref=round((nominal+(hd?float2(2.,mini?-4.:-7.):0.))*scale);
+      // The two corner layouts can have different top margins.
+      if(mini){
+        float shifted=round((nominal.y+(right?35.:44.))*scale);
+        if(abs(observed.y-shifted)<abs(observed.y-ref.y))ref.y=shifted;
+      }
+      float2 offset=observed-ref;
+      // Lock out the small alternating displacement. Blend back to the real
+      // icon outside the anchor so a manually moved map still follows the user.
+      float radius=max(3.,scale*5.);
+      float2 drift=smoothstep(radius,3.*radius,abs(offset));
+      float2 anchor=(position.xy-ref)/max(pixelsPerUnit,.001);
+      mapPx=anchor+(px-anchor)*drift;
+      // Affix plate edges use this derivative too.
+      mapPixelsPerUnit=lerp(pixelsPerUnit.xx,mapPixelsPerUnit,drift);
+
+    }
+
+         [branch]if(route==0u&&p3Visible(mapPx)){
+             b=p3Packet(1u,now);route=p3Pick(b,g);
+         }
+         [branch]if(route!=0u){
+         float4 ink=drawMap(mapPx);
+         if(ink.w>0)return markerColor(ink);
+         }
+      }
+   }
+   if(any(abs(px)>float2(17,9)))discard;
+ }
+ return 12345.625;
+}

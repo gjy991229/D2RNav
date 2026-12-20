@@ -1,0 +1,88 @@
+cbuffer Env:register(b10){uint4 env[87];}
+uint nwords(uint sid){return sid==1u?896u:289u;}
+uint blockCount(uint sid){return sid==1u?15u:5u;}
+uint fullMask(uint sid){return sid==1u?32767u:31u;}
+uint startPoint(uint sid){return sid==1u?0u:9568u;}
+uint hashIn(uint h,uint x){return (h^x)*16777619u;}
+uint fold5(uint a,uint b,uint c,uint d,uint e){
+ return hashIn(hashIn(hashIn(hashIn(hashIn(2166136261u,a),b),c),d),e);
+}
+struct Block{uint words[256];};
+StructuredBuffer<uint> counts:register(t4);
+StructuredBuffer<Block> bins:register(t5);
+uint used(uint c){return (c&63)+((c>>6)&1023)+((c>>16)&255)+(c>>24);}
+float embed(float original,uint bits){
+ uint h=f32tof16(saturate(original));
+ uint lo=clamp((max(h,1024u)-bits)&65528u,1024u,15352u)+bits;
+ uint hi=min(lo+8u,bits==0u?15360u:15352u+bits);
+ float a=f16tof32(lo),b=f16tof32(hi);
+ return bits==0u&&original<0.000030517578125?0:(abs(original-a)<=abs(original-b)?a:b);
+}
+uint tileOf(uint sid,uint k,uint pitch){return (k>>3)*pitch+(sid-1u)*8u+(k&7u);}
+bool available(uint sid,uint k,uint pitch,uint n,uint stamp){
+ uint ix=tileOf(sid,k,pitch);
+ bool ok=false;
+ [branch]if(ix<n){
+ uint c=counts[ix];
+ [branch]if(used(c)<=192u)ok=bins[ix].words[252]==0xb2010000u+256u*sid+k&&bins[ix].words[253]==stamp&&
+      bins[ix].words[254]==pitch&&bins[ix].words[255]==c;
+ }return ok;
+}
+uint selectWord(uint i,uint h0,uint h1,uint h2,uint h3,uint h4,uint h5){
+ return i==0?h0:i==1?h1:i==2?h2:i==3?h3:i==4?h4:h5;
+}
+float main(float4 pos:SV_POSITION,float4 packed:TEXCOORD0):SV_Target{
+ // Packed.x is rewritten to the stock attenuation result. v1.zw is the unscaled fullscreen UV.
+ float original=packed.x;
+ float2 slope=abs(float2(ddx(packed.z),ddy(packed.w)));
+ uint2 p=uint2(pos.xy);
+ uint tick=env[49].z;
+ [branch]if(!all(slope>0.)||any(slope*float2(575.5,227.5)>1.)||p.x<64||p.x>574||p.y<126||p.y>226||((p.x|p.y)&1u)!=0)return original;
+
+ uint col=(p.x-64)>>1;
+ uint i=((p.y-128)>>1)*256+col;
+ bool header=p.y==126;
+ [branch]if(header?col>=128u:i>=12672u)return original;
+ // Segment 1 carries monsters, segment 2 carries navigation.
+ uint sid=1u+uint(header?col>=64u:i>=9568u);
+ // When Grid owns the frame, never publish a stale monster block.
+ [branch]if(sid==1u && env[85].w!=0u && env[86].w!=0u)return original;
+ uint j=header?(col&63u):i-startPoint(sid);
+ uint n,nb,stride,sb;
+ counts.GetDimensions(n,stride);bins.GetDimensions(nb,sb);n=min(n,nb);
+ uint ix=(sid-1u)*8u;
+ uint stamp=0,pitch=0;
+ bool root=false;
+ [branch]if(ix<n && stride==4u && sb==1024u){
+   [branch]if(used(counts[ix])<=192u){
+     stamp=bins[ix].words[253];pitch=bins[ix].words[254];
+     if(pitch>=16u&&pitch<=65535u&&pitch<=n/2u)root=available(sid,0u,pitch,n,stamp);
+   }
+ }
+ uint bit=3u*j,w=bit>>5,shift=bit&31u;
+ uint low=0,high=0;
+ [branch]if(header){
+   uint mask=0,h4=0;
+   [branch]if(root){
+    [loop]for(uint k=0;k<blockCount(sid);k++)mask|=uint(available(sid,k,pitch,n,stamp))<<k;
+    if(mask==fullMask(sid)){
+      uint last=tileOf(sid,blockCount(sid)-1u,pitch);
+      h4=bins[last].words[sid==1u?249u:243u];
+    }
+   }
+   uint h0=0xd2440100u+sid+16u*uint(mask==fullMask(sid)),h3=(nwords(sid)<<16)|mask;
+   uint h5=fold5(h0,stamp,tick,h3,h4);
+   low=selectWord(w,h0,stamp,tick,h3,h4,h5);
+   high=selectWord(w+1u,h0,stamp,tick,h3,h4,h5);
+ }else{
+   if(!root)return original;
+   uint k=w/60u;
+   [branch]if(!available(sid,k,pitch,n,stamp))return original;
+   uint tile=tileOf(sid,k,pitch),offset=192u+w%60u;
+   if(w<nwords(sid))low=bins[tile].words[offset];
+   if(shift>=30u&&w+1u<nwords(sid))high=bins[tile].words[offset+1u];
+ }
+ uint sym=low>>shift;
+ if(shift>=30u)sym|=high<<(32u-shift);
+ return embed(original,sym&7u);
+}

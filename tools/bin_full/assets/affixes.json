@@ -1,0 +1,122 @@
+{
+  "clones": {
+    "fetish7": [
+      "fetish1",
+      "657"
+    ],
+    "fetishblow6": [
+      "fetishblow1",
+      "659"
+    ],
+    "fetishshaman6": [
+      "fetishshaman1",
+      "662"
+    ],
+    "minion11": [
+      "minion1",
+      "684"
+    ],
+    "suicideminion11": [
+      "suicideminion1",
+      "741"
+    ]
+  },
+  "main_only": [
+    "colossal1",
+    "colossal2",
+    "colossal3"
+  ],
+  "missiles": {
+    "nwfah": {
+      "Radius": "skill('nwflags'.clc2)"
+    },
+    "nwima": {
+      "Radius": "skill('nwresist'.clc9)"
+    },
+    "nwimh": {
+      "Radius": "skill('nwresist'.clc9)"
+    },
+    "nwiml": {
+      "Radius": "skill('nwresist'.clc8)"
+    },
+    "prafhi": {
+      "Radius": "skill('praffix'.clc2)"
+    },
+    "primaura": {
+      "Radius": "skill('primmune'.clc9)"
+    },
+    "primhi": {
+      "Radius": "skill('primmune'.clc9)"
+    },
+    "primlo": {
+      "Radius": "skill('primmune'.clc8)"
+    }
+  },
+  "monstats": {
+    "cowking": "cowking",
+    "fetish7": "fetish7",
+    "fetishblow6": "fetishblow6",
+    "fetishblow7": "fetishblow6",
+    "fetishblow8": "fetishblow6",
+    "fetishshaman6": "fetishshaman6",
+    "fetishshaman8": "fetishshaman6",
+    "minion11": "minion11",
+    "suicideminion11": "suicideminion11"
+  },
+  "skills": {
+    "nwflags": {
+      "aurastat1": "nwfixmask",
+      "calc1": "2+clc3+clc4",
+      "calc2": "stat('nwfixmask'.accr)",
+      "calc3": "1*cond('MonsterHasMod',7)+2*cond('MonsterHasMod',29)+4*cond('MonsterHasMod',28)",
+      "calc4": "8*cond('MonsterHasMod',9)+16*cond('MonsterHasMod',17)+32*cond('MonsterHasMod',18)",
+      "cltcalc1": "2*cond('MonsterTestElite',10)",
+      "cltcalc2": "(stat('alignment'.accr)<2)*(stat('hitpoints'.accr)>0)",
+      "passivecalc1": "sklvl('nwflags'.lvl.len+cond('MonsterTestElite',10))",
+      "passivestat1": "nwfixmask"
+    },
+    "nwresist": {
+      "aurastat1": "nwimmask",
+      "calc1": "(clc2>=2)*(clc2<130)?clc2:clc3",
+      "calc2": "stat('nwimmask'.accr)",
+      "calc3": "max(0,2+(clc5-128)+(clc6-128)+64*cond('MonsterHasMod',30))",
+      "calc5": "128+1*(stat('damageresist'.accr)>=100)+2*(stat('magicresist'.accr)>=100)+4*(stat('fireresist'.accr)>=100)",
+      "calc6": "128+8*(stat('lightresist'.accr)>=100)+16*(stat('coldresist'.accr)>=100)+32*(stat('poisonresist'.accr)>=100)",
+      "calc8": "clc3",
+      "calc9": "min(130,max(clc2,0))",
+      "cltcalc1": "2*cond('MonsterTestElite',10)",
+      "cltcalc2": "(stat('alignment'.accr)<2)*(stat('hitpoints'.accr)>0)",
+      "passivecalc1": "sklvl('nwresist'.lvl.len+cond('MonsterTestElite',10))",
+      "passivestat1": "nwimmask"
+    },
+    "praffix": {
+      "aurastat1": "nwfixmask",
+      "calc1": "2+clc3+clc4",
+      "calc2": "stat('nwfixmask'.accr)",
+      "calc3": "1*cond('MonsterHasMod',7)+2*cond('MonsterHasMod',29)+4*cond('MonsterHasMod',28)",
+      "calc4": "8*cond('MonsterHasMod',9)+16*cond('MonsterHasMod',17)+32*cond('MonsterHasMod',18)",
+      "passivecalc1": "sklvl('praffix'.lvl.len+cond('MonsterTestElite',10))",
+      "passivestat1": "nwfixmask"
+    },
+    "primmune": {
+      "aurastat1": "nwimmask",
+      "calc1": "(clc2>=2)*(clc2<130)?clc2:clc3",
+      "calc2": "stat('nwimmask'.accr)",
+      "calc3": "max(0,2+(clc5-128)+(clc6-128)+64*cond('MonsterHasMod',30))",
+      "calc5": "128+1*(stat('damageresist'.accr)>=100)+2*(stat('magicresist'.accr)>=100)+4*(stat('fireresist'.accr)>=100)",
+      "calc6": "128+8*(stat('lightresist'.accr)>=100)+16*(stat('coldresist'.accr)>=100)+32*(stat('poisonresist'.accr)>=100)",
+      "calc8": "clc3",
+      "calc9": "min(130,max(clc2,0))",
+      "passivecalc1": "sklvl('primmune'.lvl.len+cond('MonsterTestElite',10))",
+      "passivestat1": "nwimmask"
+    }
+  },
+  "states": {
+    "nwflags": {
+      "*ID": "247"
+    },
+    "nwresist": {
+      "*ID": "248"
+    }
+  }
+}
