@@ -10,6 +10,7 @@ from pathlib import Path
 from tkinter import colorchooser, filedialog, messagebox, ttk
 
 from PIL import ImageTk
+from scripts.wayfinder.mod_metadata import GAME_BUILD
 
 if __package__:
     from . import grid_preview
@@ -146,7 +147,7 @@ class Editor:
         line(root)
         foot = frame(root, CARD)
         foot.pack(side="bottom", fill="x")
-        self.status = label(foot, "就绪  ·  仅输出松散目录", GREEN, 12)
+        self.status = label(foot, f"游戏版本 {GAME_BUILD}  ·  仅输出松散目录", GREEN, 12)
         self.status.pack(side="left", padx=18, pady=9)
         label(foot, "-mod D2RNav -txt", GOLD, 13, True).pack(side="right", padx=20)
         button(foot, "复制启动参数", self.copy).pack(side="right")
@@ -559,12 +560,29 @@ class Editor:
             c.create_oval(x - 6, 4, x + 6, 16, fill=BG if active else MUTE, outline="")
 
         def click(_):
-            self.set(k, not self.s[k])
-            draw()
+            refresh = k in ("monsters", "names", "affixes", "immunities", "auras", "crowns")
+            self.set(k, not self.s[k], refresh)
+            if not refresh:
+                draw()
 
         for w in (c, l):
             w.bind("<Button-1>", click)
         draw()
+
+    def filter_bits(self, key):
+        r = self.row()
+        for i, text in enumerate(nw.FILTERS[key]):
+            bit = 1 << i
+            b = button(r, text, lambda: None)
+            b.configure(padx=3, pady=4)
+            b.pack(side="left", expand=True, fill="x", padx=1)
+            self.light(b, self.s[key] & bit)
+
+            def toggle(mask=bit, control=b):
+                self.set(key, self.s[key] ^ mask)
+                self.light(control, self.s[key] & mask)
+
+            b.configure(command=toggle)
 
     def pick(self, k, title, choices):
         r = self.row()
@@ -631,7 +649,7 @@ class Editor:
                 self.slide("colGap", "列距", " px")
                 self.hint("偏移单位为屏幕宽高的千分之一，正数向右、向下。")
             self.group("地图状态")
-            self.switch("diagnostics", "玩家图标下方的定位提示")
+            self.switch("diagnostics", "未定位时在玩家图标下方提示")
             self.group("导航外观")
             self.slide("navAlpha", "整体不透明度", "%")
             self.slide("plateAlpha", "底板不透明度", "%")
@@ -665,16 +683,31 @@ class Editor:
             ]:
                 self.color(k + "Color", t)
         elif self.active == "怪物":
+            self.group("快速方案")
+            choices = self.row()
+            for name, title in (("Prism", "全显"), ("Pulse", "词缀"), ("Crown", "王冠"), ("Off", "关闭")):
+                b = button(choices, title, lambda n=name: self.replace(nw.monster_profile(self.s, n)))
+                b.pack(side="left", expand=True, fill="x", padx=2)
+            self.hint("全显按免疫分色，词缀使用固定色点，王冠隐藏词缀行。套用后可以逐项调整。")
+            self.switch("monsters", "启用小地图怪物")
+            if not self.s["monsters"]:
+                self.hint("导出纯导航。保留玩家定位和灯光过滤，移除怪物计算与技能表。重新启用后会沿用你的设置。")
+                self.schedule()
+                return
             self.group("小地图标记")
             for k, t in [
-                ("monsters", "显示怪物标记"),
                 ("dots", "普通怪物位置点"),
-                ("crowns", "精英王冠"),
+                ("crowns", "精英标记"),
                 ("bosses", "首领标记"),
                 ("names", "特殊怪物名称"),
                 ("classColors", "按免疫类别区分颜色"),
             ]:
                 self.switch(k, t)
+                if k == "crowns" and self.s[k]:
+                    self.switch("eliteDots", "精英用圆点代替王冠")
+                if k == "names" and self.s[k]:
+                    self.switch("dangerNames", "危险怪名称")
+                    self.switch("bossNames", "首领名称")
             self.group("词缀信息")
             for k, t in [
                 ("family", "怪物类型"),
@@ -683,6 +716,8 @@ class Editor:
                 ("immunities", "免疫属性"),
             ]:
                 self.switch(k, t)
+                if k != "family" and self.s[k]:
+                    self.filter_bits({"affixes": "affixMask", "immunities": "immuneMask", "auras": "auraMask"}[k])
             self.group("尺寸与透明度")
             for k, t in [
                 ("dotSize", "位置点大小"),

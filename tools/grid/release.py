@@ -1,8 +1,8 @@
 """Build and verify deterministic loose D2RNav ZIPs in a staging directory."""
 
+import argparse
 import hashlib
 import json
-import shutil
 import tempfile
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -12,15 +12,16 @@ from tools.display import navwatch as nw
 
 ROOT = Path(__file__).resolve().parents[2]
 VERSION = (ROOT / "VERSION").read_text().strip()
-OUT = ROOT / "artifacts" / ("release-" + VERSION)
+OUT = ROOT / "artifacts/bin-all-95039/packages"
 
 
-def build(profile):
+def build(profile, out=OUT):
+    out = out.resolve()
     lang, mode = profile
     name = f"D2RNav-{VERSION}-{lang}-{mode}.zip"
-    with tempfile.TemporaryDirectory(dir=OUT) as tmp:
+    with tempfile.TemporaryDirectory(dir=out) as tmp:
         target, digest = nw.export({"mode": mode, "language": lang}, tmp)
-        path = OUT / name
+        path = Path(tmp) / name
         with zipfile.ZipFile(path, "w") as z:
             for p in sorted(target.rglob("*")):
                 if p.is_file():
@@ -35,9 +36,11 @@ def build(profile):
         folder = Path(tmp) / "verify/D2RNav/D2RNav.mpq"
         if (
             nw.digest(folder) != digest
-            or json.loads((folder / "modinfo.json").read_bytes())["name"] != "D2RNav"
+            or json.loads((folder / "modinfo.json").read_bytes()) != {"name": "D2RNav"}
+            or (folder / nw.BUILD_FILE).read_bytes() != nw.BUILD_BYTES
         ):
             raise RuntimeError(name)
+        path = path.replace(out / name)
         print(name, digest[:12], flush=True)
         return dict(
             file=name,
@@ -48,35 +51,26 @@ def build(profile):
         )
 
 
-def main():
-    OUT.mkdir(parents=True, exist_ok=True)
+def main(out=OUT):
+    """Produce only the local package matrix. The EXE has its own checksum."""
+    out.mkdir(parents=True, exist_ok=True)
+    profiles = [(lang, mode) for lang in nw.LANGS for mode in nw.MODES]
     with ThreadPoolExecutor(max_workers=3) as pool:
-        packs = list(
-            pool.map(build, [(lang, mode) for lang in nw.LANGS for mode in nw.MODES])
-        )
-    stage(packs)
-
-
-def stage(packs):
-    """Include the tested standalone editor and checksums beside the 12 archives."""
-    exe = ROOT / "developer/D2RNavBuilder.exe"
-    expected = (ROOT / "developer/SHA256SUMS").read_text().strip()
-    actual = hashlib.sha256(exe.read_bytes()).hexdigest() + "  " + exe.name
-    if actual != expected:
-        raise ValueError("Editor hash mismatch")
-    shutil.copyfile(exe, OUT / exe.name)
-    (OUT / "manifest.json").write_text(
+        packs = list(pool.map(lambda profile: build(profile, out), profiles))
+    (out / "manifest.json").write_text(
         json.dumps(dict(version=VERSION, mod="D2RNav", packages=packs), indent=2)
         + "\n",
         encoding="utf-8",
         newline="\n",
     )
-    (OUT / "SHA256SUMS").write_text(
-        "".join(f"{p['sha256']}  {p['file']}\n" for p in packs) + actual + "\n",
+    (out / "SHA256SUMS").write_text(
+        "".join(f"{p['sha256']}  {p['file']}\n" for p in packs),
         encoding="ascii",
         newline="\n",
     )
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, default=OUT)
+    main(parser.parse_args().out)

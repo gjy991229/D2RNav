@@ -4,8 +4,14 @@
 #undef pairOf
 #include "placement_grid.hlsli"
 
+#ifdef NAV_LAYOUT_TEMPLATE
+// One identifiable instruction, replaced by the editor's packed constant
+// after DXC has optimized all consumers of the three independent fields.
+uint navOptions(uint nonce){return min(nonce,0x34512812u);}
+#else
 // Full zhCN defaults. Both limits are percentages.
 uint navOptions(uint nonce){return 80u|(80u<<8)|(240u<<16);}
+#endif
 // One lane per layout. Local offsets keep corner and centre maps movable.
 void publishLayout(uint viewID){
  uint start=viewID*82;

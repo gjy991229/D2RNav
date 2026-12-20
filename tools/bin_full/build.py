@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tools.bin_full import resources
 
-BASE = ROOT / "packages/D2RNav-3.1.0-zhCN-Full.zip"
+BASE = resources.ASSETS / "baseline.zip"
 FINAL = "D2RNavFinal"
 STANDARD = "D2RNav"
 SHADERS = ("cs_light_bin_c.bin", "cs_light_grid_c.bin",

@@ -23,7 +23,14 @@ def replace_span(text, begin, end, code):
     return text[:pos] + code + text[text.index(end, pos) :]
 
 
-def native_body(clean):
+def nav_ranges(text):
+    # 323.625 and up, tagged unit colours and special specular values are
+    # monster carriers only. Do not dim native lights in a navigation export.
+    require(text.count("5.196250e+02") == 2, "Changed high light range")
+    return text.replace("5.196250e+02", "3.226250e+02")
+
+
+def native_body(clean, *, nav_only=False):
     """Keep original light tests and tile math. Replace batched lookahead with
     the identical single-item classification so z=0 never enters a barrier.
     The old 32-lane quickMask cannot be shared inside a divergent 128-lane group.
@@ -57,6 +64,13 @@ def native_body(clean):
         and "br i1 %lamp.skip, label %nav5.skip, label %if10.then" in native,
         "Unexpected native filter",
     )
+    if nav_only:
+        native = nav_ranges(native)
+        for i, reg in enumerate((831, 1227)):
+            native = replace_span(native, f"  %g{i}.lo =", f"  %{reg+1} =",
+                                  f"  %{reg} = or i1 false, %g{i}.known\n")
+        native = replace_span(native, "  br i1 %1260, label %lamp.range", "\nnav5.skip:",
+                              "  br i1 %1260, label %if10.then, label %nav5.skip\n")
     return native.replace("() {\n", "() alwaysinline {\n")
 
 
@@ -69,7 +83,7 @@ def resources(text):
     return {(m[2], m[6]): m[4] for m in HANDLE.finditer(text)}
 
 
-def link_bin(raw, clean):
+def link_bin(raw, clean, *, nav_only=False):
     table = resources(raw)
     expected = {
         (str(t), str(slot))
@@ -78,7 +92,8 @@ def link_bin(raw, clean):
     }
     require(set(table) == expected, f"Bad resource list: {table}")
     native = HANDLE.sub(
-        lambda m: m[1] + m[2] + m[3] + table[m[2], m[6]] + m[5] + m[6] + m[7], native_body(clean)
+        lambda m: m[1] + m[2] + m[3] + table[m[2], m[6]] + m[5] + m[6] + m[7],
+        native_body(clean, nav_only=nav_only)
     )
     # Resource handles must match the new shader, not the Clean-only range IDs.
     extra = []
@@ -160,6 +175,36 @@ def validate(ir):
             require(re.search(r"@(?:dx\.op\.|llvm\.)[^ (]+\(", line), f"Non-inlined call {line}")
 
 
+def three_row_radius(text):
+    # Row 0.w carries the radius. Row 1.w retains native attenuation.
+    lo = text.index("  %467 = fcmp")
+    hi = text.index("  %503 = fcmp")
+    require(text[lo:hi].count("%457") == 11, "Unexpected low-radius comparisons")
+    return text[:lo] + text[lo:hi].replace("%457", "%440") + text[hi:]
+
+
+def navigation_grid(clean):
+    """Retain the stock Grid dispatch and colour outputs, without an M packet."""
+    text = nav_ranges(three_row_radius(clean))
+    # Strip monster tests. Split the remaining four-row exclusions across
+    # the two existing skip edges, preserving the native accumulator phis.
+    text = replace_span(text, "  %110 =", "  %181 =", "  br label %if1.end\nif1.end:\n")
+    text = replace_span(text, "  %196 =", "  %197 =", """  %continue = icmp eq i32 %195, 0
+  br i1 %continue, label %if3.then, label %if3.end
+if3.then:
+  %196 = fcmp fast oge float %109, 1.286250e+02
+""")
+    for first, last, label in [(226, 267, 4), (503, 544, 8)]:
+        text = replace_span(text, f"  %{first} =", f"  br i1 %{last},",
+                            f"  br label %if{label}.end\nif{label}.end:\n"
+                            f"  %{last} = icmp eq i32 %{first-1}, 0\n")
+    # The converted IR uses sequential numeric IDs; name them before assembly
+    # so that the omitted instructions leave no holes in the numbering.
+    text = re.sub(r"%(\d+)\b", r"%r\1", text)
+    text = re.sub(r"^declare .+@dx\.op\.tempReg.+$", "", text, flags=re.M)
+    return 'target triple = "dxil-ms-dx"\n' + text
+
+
 def patch_native(source, table):
     text = source.split("define void @main() {")[1].split("\n}")[0]
     text = HANDLE.sub(lambda m: m[1] + m[2] + m[3] + table[m[2], m[6]] + m[5] + m[6] + m[7], text)
@@ -185,12 +230,7 @@ def patch_native(source, table):
             f"  %p1.limit{load} = select i1 %p1.valid, i32 %{count}, i32 0\n"
             + check.replace(f"%{count}", f"%p1.limit{load}"),
         )
-    # In a three-row light, the radius belongs to row 0.w (%440).
-    # Keep row 1.w for stock attenuation and the old 2/3 color-pair predicate.
-    lo = text.index("  %467 = fcmp")
-    hi = text.index("  %503 = fcmp")
-    require(text[lo:hi].count("%457") == 11, "Unexpected low-radius comparisons")
-    text = text[:lo] + text[lo:hi].replace("%457", "%440") + text[hi:]
+    text = three_row_radius(text)
     text, changed = re.subn(
         r"call i32 @dx.op.threadId.i32\(i32 93, i32 (\d)\)",
         lambda m: "add i32 0, %" + "xyz"[int(m[1])],

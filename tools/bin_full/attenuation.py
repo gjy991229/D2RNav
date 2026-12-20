@@ -10,11 +10,14 @@ NAME = "ps_global_attenuation_p.bin"
 STOCK_SHA = "a0cf2b3c63e45b569d4335fabe41c065908e56b5d298091c37221aba3aec4fb7"
 
 
-def build(stock: Path) -> bytes:
+def build(stock: Path, *, navigation_only=False) -> bytes:
     original = stock.read_bytes()
     if sha256(original).hexdigest() != STOCK_SHA:
         raise ValueError(f"Unexpected 95039 stock shader: {stock}")
-    helper = d3dcompile.compile_resolve(SOURCE.read_text(encoding="utf-8"))
+    code = SOURCE.read_text(encoding="utf-8")
+    if navigation_only:
+        code = "#define NAV_ONLY 1\n" + code
+    helper = d3dcompile.compile_resolve(code)
     version, decl, body = link.parts(helper)
     op = link.opcode
 

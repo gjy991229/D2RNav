@@ -67,7 +67,7 @@ float4 textPlate(float4 glyph,float2 local,float2 extent){
  edge*=mapPixelsPerUnit;
  float2 q=edge+4.;
  float distance=length(max(q,0.))+min(max(q.x,q.y),0.)-4.;
- float under=0.7600*saturate(.5-distance)*(1.-glyph.a);
+ float under=.76*saturate(.5-distance)*(1.-glyph.a);
  float alpha=glyph.a+under;
  return float4((glyph.rgb*glyph.a+float3(.006,.01,.018)*under)/max(alpha,.0001),alpha);
 }
@@ -120,15 +120,26 @@ float4 prismTitle(float2 d,float rootX,uint title){
  uint n=sizeOfType(scale);
  float y=d.y*scale+float(n)*.5f;
  if(y< -2.f||y>=float(n)+2.f)return 0;
+ #ifdef CUSTOM_UI
+ // FXC can fold the prefix mask to UBFE with the packed actor as its
+ // width. Glyph descriptors carry the first glyph and count explicitly.
+ uint2 titleRange=prismRows[408u+title].zw;
+ uint cells=titleRange.y;
+ #else
  uint bit=1u<<(title&31u);
  uint cells=2u+uint((PRISM_LENGTH3&bit)!=0u)+2u*uint((PRISM_LENGTH4&bit)!=0u)+4u*uint((PRISM_LENGTH6&bit)!=0u);
+ #endif
  float hw=float(n*cells)*.5f,bound=449.f*scale;
  float center=clamp(rootX*scale,hw-bound,bound-hw);
  float u=d.x*scale+(rootX*scale-center)+hw;
  float2 local=floor(float2(u,y))+.5;
  if(u<0.f||u>=2.f*hw||y<0.f||y>=float(n))return textPlate(0,local,float2(hw*2,n));
+ #ifdef CUSTOM_UI
+ uint g=titleRange.x-16u;
+ #else
  uint prior=bit-1u;
  uint g=2u*(title-1u)+countbits(PRISM_LENGTH3&prior)+2u*countbits(PRISM_LENGTH4&prior)+4u*countbits(PRISM_LENGTH6&prior);
+ #endif
  uint x=uint(floor(u)),token=x/n;
  return textPlate(hinted(16u+g+token,n,x-token*n,uint(floor(y))),local,float2(hw*2,n));
 }
@@ -150,7 +161,11 @@ float4 fixedMarker(float2 d,uint unused){
  return float4(c,1.-fade.w);
 }
 uint liveTint(uint m){
+#if FIXED_MARKER
+ return 0u;
+#else
  return m&8u?4u:m&4u?3u:m&16u?5u:m&32u?6u:m&1u?1u:m&2u?2u:0u;
+#endif
 }
 void considerDot(float2 d,uint m,inout float best,inout float2 delta,inout uint mask){
  float q=dot(d,d);
@@ -158,7 +173,9 @@ void considerDot(float2 d,uint m,inout float best,inout float2 delta,inout uint 
 }
 // Keep the explicit marker scale: removing the division changes FXC output.
 float4 circle(float2 d,uint m){
+ #ifndef CUSTOM_UI
  d/=1.0000;
+ #endif
  uint id=liveTint(m);
  if(!id)return fixedMarker(d,0u);
  float scale=density();
@@ -193,9 +210,18 @@ float4 crown(float2 d){
 }
 float4 body(float2 d,uint type,uint m,bool marked){
  float4 result=0;
+ #ifdef CUSTOM_UI
+ [branch]if(type<4u&&marked)result=crown(d);
+ #else
  [branch]if(type<4u&&marked)result=crown(d/1.0000);
+ #endif
  else if(!type)result=circle(d,m);
+ #if FIXED_MARKER
+ else if(type<4u)result=circle(d,0u);
+ else result=prismSprite(16u,int2(floor(d+.004f)));
+ #else
  else result=prismSprite(type>=4u?16u:liveTint(m)+7u,int2(floor(d+.004f)));
+ #endif
  return result;
 }
 float4 caption(float2 d,float x,uint title){return prismTitle(d+.004f,x,title);}
@@ -249,7 +275,7 @@ float4 drawMap(float2 px){
    [branch]if(activeGold&&onLine&&SHOW_LINE){
     float4 ink=lettering(d,xy.x,info,flags);if(ink.w>0)return ink;
    }
-   if(SHOW_NAMES&&where&&type&&!label.w&&(!activeGold||type>=4u)){
+   if(SHOW_NAMES&&(type>=4u?BOSS_NAMES:DANGER_NAMES)&&where&&type&&!label.w&&(!activeGold||type>=4u)){
     float2 z=d-float2(0,where==1u?-26.:26.);
     if(all(abs(z)<=float2(210.,15.1)))label=caption(z,xy.x,type);
    }

@@ -2,6 +2,8 @@
 
 制作样式可直接使用[独立桌面生成器](../../developer/README.md)。安装游戏 MOD 请看[玩家说明](../../README.md)。本目录存放生成器源码与测试，保留浏览器入口用于开发回归。EXE 使用原生窗口，不启动网页服务。两种编辑入口都不随 MOD 分发。
 
+当前 BIN 工具使用 [desktop.py](desktop.py) 与 [navwatch.py](navwatch.py)。三语言四模式和独立 EXE 的复现命令见[构建说明](../../docs/project.md)。下文保留早期样式工具和浏览器回归用法。
+
 2.2.1 的默认导出使用正式版绘制代码。运行 [verify_exe.py](verify_exe.py) 可检查独立 EXE、源码生成器和原生 SDK 导出的完整 ZIP。
 
 ## 使用

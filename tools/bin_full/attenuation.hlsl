@@ -45,8 +45,12 @@ float main(float4 pos:SV_POSITION,float4 packed:TEXCOORD0):SV_Target{
  [branch]if(header?col>=128u:i>=12672u)return original;
  // Segment 1 carries monsters, segment 2 carries navigation.
  uint sid=1u+uint(header?col>=64u:i>=9568u);
+#ifdef NAV_ONLY
+ [branch]if(sid==1u)return original;
+#else
  // When Grid owns the frame, never publish a stale monster block.
  [branch]if(sid==1u && env[85].w!=0u && env[86].w!=0u)return original;
+#endif
  uint j=header?(col&63u):i-startPoint(sid);
  uint n,nb,stride,sb;
  counts.GetDimensions(n,stride);bins.GetDimensions(nb,sb);n=min(n,nb);

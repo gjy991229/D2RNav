@@ -6,7 +6,6 @@ import hashlib
 import json
 import re
 import struct
-import subprocess
 import sys
 import tempfile
 import zipfile
@@ -15,16 +14,18 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-from scripts.wayfinder.core.shad import replace_permutation, u32
+from tools.bin_full.compute.portable import compile_bin
+from tools.bin_full.ui import modes
+from tools.bin_full.ui.build import link
+from scripts.wayfinder.mod_metadata import BUILD_BYTES, BUILD_FILE
 
 if __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from . import adaptive, d3dcompile, grid_link, hud_modes, typeface
+    from . import adaptive, d3dcompile, grid_link, typeface
 else:
     import adaptive
     import d3dcompile
     import grid_link
-    import hud_modes
     import typeface
 
 ASSETS = (
@@ -67,6 +68,12 @@ DEFAULT = dict(
     auras=True,
     family=True,
     names=True,
+    bossNames=True,
+    dangerNames=True,
+    eliteDots=False,
+    affixMask=63,
+    immuneMask=63,
+    auraMask=7,
     classColors=True,
     dotSize=100,
     crownSize=100,
@@ -106,8 +113,42 @@ RANGES = {
     "monsterPlate": (0, 100),
     "mapScale": (50, 150),
 }
+BIN = "data/hd/shaders/cs_light_bin_c.bin"
 GRID = "data/hd/shaders/cs_light_grid_c.bin"
+GA = "data/hd/shaders/ps_global_attenuation_p.bin"
 UI = "data/hd/shaders/ps_ui_p.bin"
+UNITS = {"data/hd/global/ui/automap/units" + suffix + ".sprite" for suffix in ("", ".lowend")}
+FILTERS = {
+    "affixMask": ("诅咒", "多重", "石肤", "火", "电", "冰"),
+    "immuneMask": ("物理", "魔法", "火", "电", "冰", "毒"),
+    "auraMask": ("狂热", "审判", "专注"),
+}
+
+
+def monster_profile(s, name):
+    """Presets leave sizes, colours and all navigation edits untouched."""
+    if name == "Off":
+        return dict(s, monsters=False)
+    if name not in ("Prism", "Pulse", "Crown"):
+        raise ValueError(name)
+    fields = ("monsters", "dots", "crowns", "eliteDots", "bosses", "names",
+              "bossNames", "dangerNames", "markerTint", *FILTERS)
+    result = s | {k: DEFAULT[k] for k in fields}
+    result["classColors"] = name == "Prism"
+    for k in ("family", "auras", "affixes", "immunities"):
+        result[k] = name != "Crown"
+    return result
+
+
+def effective(s):
+    s = s.copy()
+    for key, mask in zip(("affixes", "immunities", "auras"), FILTERS):
+        s[key] = s[key] and bool(s[mask])
+    s["names"] &= s["bossNames"] or s["dangerNames"]
+    s["monsters"] &= any(s[k] for k in (
+        "dots", "crowns", "bosses", "names", "family", "auras", "affixes", "immunities"
+    ))
+    return s
 
 
 @lru_cache(maxsize=3)
@@ -132,6 +173,9 @@ def settings(values):
             raise ValueError("颜色无效")
     if s["mode"] not in MODES or s["language"] not in LANGS:
         raise ValueError("模式或语言无效")
+    for key, labels in FILTERS.items():
+        if not 0 <= s[key] < 1 << len(labels):
+            raise ValueError("无效的怪物筛选项 " + key)
     for k, (lo, hi) in RANGES.items():
         if not lo <= s[k] <= hi:
             raise ValueError(f"{k} 范围为 {lo}–{hi}")
@@ -196,44 +240,7 @@ def digest(folder):
     return h.hexdigest()
 
 
-def grid_shader(blob, template, s, work, widths):
-    packed = s["rangeX"] | (s["rangeY"] << 8) | (s["bottom"] << 16)
-    key = b"__NAVWATCH_OPTIONS__"
-    if template.count(key) != 1:
-        raise ValueError("布局模板版本错误")
-    cells = re.findall(rb"(\d+)u", widths.split("};")[0].encode())
-    assert len(cells) == 176
-    template, n = re.subn(
-        rb"(@captionSizes.v.1dim = internal constant \[176 x i32\] \[).*?(\],)",
-        lambda m: m[1] + b", ".join(b"i32 " + v for v in cells) + m[2],
-        template,
-    )
-    if n != 1:
-        raise ValueError("标签宽度表不匹配")
-    (work / "grid.ll").write_bytes(template.replace(key, str(packed).encode()))
-    run = subprocess.run(
-        [
-            str(ASSETS / "shader_tool.exe"),
-            "assemble",
-            "grid.ll",
-            "grid.dxil",
-            str(ASSETS),
-        ],
-        cwd=work,
-        check=False,
-        capture_output=True,
-        creationflags=subprocess.CREATE_NO_WINDOW,
-        timeout=90,
-    )
-    if run.returncode:
-        raise RuntimeError("布局编译失败 " + run.stderr.decode(errors="replace")[-400:])
-    raw = (work / "grid.dxil").read_bytes()
-    table = blob.index(b"PRM[PRM[")
-    offset = table + u32(blob, table + 20) + u32(blob, table + 28) + 92
-    return replace_permutation(blob, raw, hashlib.sha256(blob[offset:]).hexdigest())
-
-
-def font_data(s, archive):
+def font_data(s):
     names_ = label_table(s)
     font = s["font"]
     if font == "auto":
@@ -408,38 +415,25 @@ def navigation(t, s):
     )
 
 
+# In title ID order, shared by the native artwork and translated labels.
+TITLE_CELLS = (4, 2, 2, 4, 3, 4, 4, 2, 3, 2, 6, 4, 3, 4, 2, 4, 4, 4, 3, 3, 3)
+
+
 def monster(t, s):
-    t = t.replace(
-        "if(abs(px.x)<3 && px.y>11 && px.y<14)",
-        "if(false)"
-        if not s["diagnostics"]
-        else "if(abs(px.x)<3 && px.y>11 && px.y<14)",
-    )
-    if not s["monsters"]:
-        t = t.replace("float4 ink=drawMap(px);", "float4 ink=0;")
-    if not s["affixes"] or not s["immunities"]:
-        t = t.replace(
-            "uint mw=max(1u,countbits(mid))*n;",
-            "uint mw=max(1u,countbits(mid))*n;" if s["affixes"] else "uint mw=0;",
-        )
-        t = t.replace(
-            "uint iw=max(1u,countbits(top))*n;",
-            "uint iw=max(1u,countbits(top))*n;" if s["immunities"] else "uint iw=0;",
-        )
-        t = (
-            t.replace(
-                "uint width=middle+mw+sep+iw;",
-                "uint width=middle+mw+iw;if(width==0)return 0;",
-            )
-            .replace("else if(x<middle+mw+sep)", "else if(false)")
-            .replace("x-=middle+mw+sep;", "x-=middle+mw;")
-        )
-        t = t.replace(
-            "uint middle=first+(first!=0u?sep:0u);",
-            "uint middle=first+(first!=0u&&"
-            + str(int(s["affixes"] or s["immunities"]))
-            + "?sep:0u);",
-        )
+    # A filtered-out modifier must not display the "none" glyph.
+    if not (s["affixes"] and s["immunities"] and s["affixMask"] == s["immuneMask"] == 63):
+        for field, bits, enabled, mask in (
+            ("mw", "mid", "affixes", "affixMask"),
+            ("iw", "top", "immunities", "immuneMask"),
+        ):
+            if not s[enabled] or s[mask] != 63:
+                width = f"countbits({bits})*n" if s[enabled] else "0u"
+                t = t.replace(f"uint {field}=max(1u,countbits({bits}))*n;", f"uint {field}={width};")
+        t = (t.replace("uint middle=first+(first!=0u?sep:0u);",
+                       "uint middle=first+(first!=0u&&(mw+iw)>0u?sep:0u);uint divider=(mw&&iw)?sep:0u;")
+             .replace("middle+mw+sep", "middle+mw+divider")
+             .replace("uint width=middle+mw+divider+iw;",
+                      "uint width=middle+mw+divider+iw;if(width==0u)return 0;"))
 
     t = t.replace(
         "return markerColor(ink);",
@@ -447,30 +441,23 @@ def monster(t, s):
     )
     t = t.replace("float under=.76*", f"float under={s['monsterPlate'] / 100:.4f}*")
     t = t.replace(
-        "float4 ink=drawMap(px);", f"float4 ink=drawMap(px/{s['mapScale'] / 100:.4f});"
-    )
-    t = t.replace(
         "float4 circle(float2 d,uint m){",
         f"float4 circle(float2 d,uint m){{d/={s['dotSize'] / 100:.4f};",
     )
     t = t.replace("result=crown(d);", f"result=crown(d/{s['crownSize'] / 100:.4f});")
     t = t.replace("if(hot&&total)", "if(hot&&total)" if s["dots"] else "if(false)")
-    t = t.replace(
-        "if(onMark){",
-        "if(onMark && (type>=4u?SHOW_BOSS:(activeGold?SHOW_CROWN:SHOW_DOT))){",
-    )
-    t = t.replace("if(where&&type&&!label.w", "if(SHOW_NAMES&&where&&type&&!label.w")
-    t = t.replace("if(activeGold&&onLine){", "if(activeGold&&onLine&&SHOW_LINE){")
+    if s["eliteDots"]:
+        t = t.replace("float4 c=body(d,type,(info>>17)&63u,activeGold);",
+                      "float4 c=(type<4u&&activeGold)?circle(d,(info>>17)&63u):body(d,type,(info>>17)&63u,activeGold);")
     t = t.replace(
         "uint value=flags&4095u;",
-        f"uint value=flags&{(63 if s['affixes'] else 0) | (4032 if s['immunities'] else 0)}u;",
+        f"uint value=flags&{(s['affixMask'] if s['affixes'] else 0) | (s['immuneMask'] << 6 if s['immunities'] else 0)}u;",
     )
     if not s["family"]:
         t = t.replace("uint title=demon?n:0u;", "uint title=0u;")
-    if not s["auras"]:
-        t = t.replace(
-            "bool hasAura=(aura==1u||aura==2u||aura==4u);", "bool hasAura=false;"
-        )
+    if not s["auras"] or s["auraMask"] != 7:
+        mask = s["auraMask"] if s["auras"] else 0
+        t = t.replace("bool hasAura=aura!=0u;", f"aura&={mask}u;bool hasAura=aura!=0u;")
     if s["markerTint"]:
         t = t.replace(
             "return circle(delta,mask);",
@@ -481,12 +468,14 @@ def monster(t, s):
             f"if(c.w)return float4(type>=4u?{color(s, 'bossColor')}:(activeGold?{color(s, 'crownColor')}:{color(s, 'dotColor')}),c.w);",
         )
     defs = dict(
-        CROWN_ONLY=0,
+        CROWN_ONLY=not any(s[k] for k in ("affixes", "immunities", "auras", "family")),
         FIXED_MARKER=not s["classColors"],
         SHOW_BOSS=s["bosses"],
         SHOW_CROWN=s["crowns"],
         SHOW_DOT=s["dots"],
         SHOW_NAMES=s["names"],
+        BOSS_NAMES=s["bossNames"],
+        DANGER_NAMES=s["dangerNames"],
         SHOW_LINE=s["affixes"] or s["immunities"] or s["auras"] or s["family"],
     )
     t = re.sub(r"\[branch\]\s*(?=if\s*\((?:true|false)\))", "", t)
@@ -494,7 +483,15 @@ def monster(t, s):
 
 
 def text_rows(archive, lang):
-    a = [int(x, 16) for x in re.findall(rb"0x([0-9a-f]+)u", archive.read("rows.txt"))]
+    a = list(struct.unpack("<14892I", archive.read("glyphs.bin")))
+    first = 16
+    for title, count in enumerate(TITLE_CELLS, 1):
+        lane = (408 + title) * 4 + 2
+        if a[lane : lane + 2] != [0, 0]:
+            raise ValueError("Unexpected monster glyph descriptor")
+        a[lane : lane + 2] = [first, count]
+        first += count
+    assert first == 86
     if lang == "zhCN":
         return a
     # Preserve the original fixed-cell bounds for names, aura and affix abbreviations.
@@ -526,19 +523,7 @@ def text_rows(archive, lang):
         if en
         else "뼈우상 영혼 달군주 안다리엘 두리엘 메피스토 디아블로 바알 이주알 핏빛큰까마귀 그리스월드 라다먼트 소환사 니흘라탁 대장장이 헤파스토 젖소왕 바알분신 탈릭 마도크 콜릭"
     ).split()
-    cells = (
-        [1] * 16
-        + [
-            2
-            + sum(
-                bit
-                for mask, bit in ((3678752, 1), (479442, 2), (2048, 4))
-                if mask >> i & 1
-            )
-            for i in range(1, 22)
-        ]
-        + [1] * 8
-    )
+    cells = [1] * 16 + list(TITLE_CELLS) + [1] * 8
     words = (
         symbols
         + titles
@@ -579,34 +564,26 @@ def text_rows(archive, lang):
 def compile_files(s, archive, folder, work, progress):
     read = lambda k: archive.read(k).decode("utf8")
     mode = s["mode"]
-    edge = mode in ("Full", "Map")
-    atlas, widths = font_data(s, archive)
-    progress("编译导航布局")
-    if edge:
-        blob = folder / GRID
-        blob.write_bytes(
-            grid_shader(blob.read_bytes(), archive.read("settings.ll"), s, work, widths)
-        )
+    atlas, widths = font_data(s)
+    progress("编译 BIN 导航布局")
+    (folder / BIN).write_bytes(compile_bin(archive, s, widths, work, ASSETS))
     if mode != "Map":
-        path = folder / "data/global/ui/layouts/hudpanelhd.json"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(archive.read("hud.json"))
+        layouts = folder / "data/global/ui/layouts"
+        (layouts / "controller").mkdir(parents=True, exist_ok=True)
+        (layouts / "hudpanelhd.json").write_bytes(archive.read("hud.json"))
+        (layouts / "controller/hudpanelhd.json").write_bytes(archive.read("hud-controller.json"))
+        (layouts / "d2rnavoverlayhd.json").write_bytes(archive.read("hud-overlay.json"))
     runs = sprite(archive, atlas, folder, mode == "Map")
-    code = read("full.hlsl")
-    if mode in ("Head", "Feet"):
-        code = hud_modes.panel(code, read("Head.hlsl"), s)
-    if mode == "Map":
-        code = hud_modes.map_mode(code)
+    head = read("Head.hlsl") if mode in ("Head", "Feet") else ""
     progress("编译 HUD 导航、小地图标记和文字")
-    code = navigation(code.replace("@@runs@@", runs).replace("@@widths@@", widths), s)
-    code = monster(code, s)
+    code = modes.source(s, head, runs, widths, navigation, monster, read)
     compiled = d3dcompile.compile_resolve(code)
-    rows = text_rows(archive, s["language"])
-    (folder / UI).write_bytes(grid_link.ui(archive.read("ui.bin"), compiled, rows))
+    rows = text_rows(archive, s["language"]) if s["monsters"] else []
+    (folder / UI).write_bytes(link(archive.read("ui.bin"), compiled, rows))
 
 
 def export(values, destination, progress=lambda _: None):
-    s = settings(values)
+    s = effective(settings(values))
     base = Path(destination).resolve()
     base.mkdir(parents=True, exist_ok=True)
     target = base / "D2RNav"
@@ -618,12 +595,25 @@ def export(values, destination, progress=lambda _: None):
     ):
         root = Path(tmp) / "D2RNav/D2RNav.mpq"
         progress("准备 D2RNav 资源")
+        keep = None
+        if not s["monsters"]:
+            keep = set(json.loads(archive.read("nav_files.json")))
+            if s["mode"] == "Map" or s["diagnostics"]:
+                keep.update(UNITS)
+        variants = {GRID: "grid_navigation.bin", GA: "ga_navigation.bin"}
         for key in archive.namelist():
-            if key.startswith("mod/"):
-                path = root / key[4:]
-                path.parent.mkdir(exist_ok=True, parents=True)
-                path.write_bytes(archive.read(key))
-        (root / "modinfo.json").write_bytes(b'{"name":"D2RNav","savepath":"../"}')
+            if not key.startswith("mod/"):
+                continue
+            name = key[4:]
+            if name in (BUILD_FILE, BIN) or (keep is not None and name not in keep):
+                continue
+            path = root / name
+            path.parent.mkdir(exist_ok=True, parents=True)
+            source = variants.get(name, key) if keep is not None else key
+            path.write_bytes(archive.read(source))
+        (root / BUILD_FILE).parent.mkdir(parents=True, exist_ok=True)
+        (root / BUILD_FILE).write_bytes(BUILD_BYTES)
+        (root / "modinfo.json").write_bytes(b'{"name":"D2RNav"}')
         compile_files(s, archive, root, Path(tmp), progress)
         progress("校验文件")
         h = digest(root)

@@ -7,7 +7,6 @@ from pathlib import Path
 import re
 import struct
 import sys
-import zipfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -15,11 +14,12 @@ if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 from tools.display import d3dcompile, grid_link as gl  # noqa: E402
 
-BASE = ROOT / "packages/D2RNav-3.1.0-zhCN-Full.zip"
+ASSETS = HERE.parent / "assets"
+BASE = ASSETS / "baseline.zip"
 STOCK = ROOT / "artifacts/vfx-stock-95039/native/ps_ui_p.bin"
 STOCK_SHA = "4d851dfe052b22a7d09cee21d8a6b63ef3d376ed6f768d39d704abc710528b36"
 GLYPHS_SHA = "70627640acaa1d8a85dc02ac1f68d214aaa7cb0324e9a5a74f84b4079dae8df2"
-SPRITES = (1, 2, 4)
+SPRITES = gl.SPRITE_VARIANTS
 TITLE_CELLS = (4, 2, 2, 4, 3, 4, 4, 2, 3, 2, 6, 4, 3, 4, 2, 4, 4, 4, 3, 3, 3)
 
 
@@ -37,16 +37,13 @@ def code(shad, index):
     return shad[start + 92 : start + gl.uint(shad, start + 24)]
 
 
-def artwork(base):
-    # The 3.1.0 Chinese Full shader stores 3723 uint4 rows after its constants.
-    # Only reuse that artwork, not the old instructions or the old bindings.
-    with zipfile.ZipFile(base) as z:
-        old = z.read("D2RNav/D2RNav.mpq/data/hd/shaders/ps_ui_p.bin")
-    _, decl, _ = gl.parts(code(old, 1))
-    (icb,) = (op for op in decl if gl.opcode(op) == 53)
-    rows = icb[-3723 * 4 :]
-    if sha(gl.pack(rows)) != GLYPHS_SHA:
+def artwork(base=BASE):
+    # Retain the old command-line signature. Art is independent of the data
+    # archive and no longer requires a released pixel shader as input.
+    raw = (ASSETS / "glyphs.bin").read_bytes()
+    if sha(raw) != GLYPHS_SHA:
         raise ValueError("Unexpected Chinese Full glyph table")
+    rows = list(struct.unpack("<14892I", raw))
     first = 16
     for title, count in enumerate(TITLE_CELLS, 1):
         lane = (408 + title) * 4 + 2
@@ -67,7 +64,12 @@ def source():
 
 def link(stock, overlay, rows):
     _, declarations, _ = gl.parts(overlay)
-    (t44,) = (op for op in declarations if gl.opcode(op) == 88 and op[2] == 44)
+    srvs = {op[2]: op for op in declarations if gl.opcode(op) == 88}
+    if set(srvs) not in ({10, 44}, {10, 44, 48}):
+        raise ValueError("Unexpected BIN UI resources")
+    if any(gl.opcode(op) == 89 and op[2] == 7 for op in declarations) and len(rows) != 3723 * 4:
+        raise ValueError("Expected the complete monster artwork")
+    env = next(op[3] for op in declarations if gl.opcode(op) == 89 and op[2] == 10)
 
     def declare(raw, index):
         if index not in SPRITES:
@@ -75,35 +77,19 @@ def link(stock, overlay, rows):
         version, decl, body = gl.parts(raw)
         for item in decl:
             if gl.opcode(item) == 89 and item[2] == 10:
-                item[3] = max(87, item[3])
-        decl.insert(next(j for j, op in enumerate(decl) if gl.opcode(op) == 88), t44)
+                item[3] = max(env, item[3])
+        decl.insert(next(j for j, op in enumerate(decl) if gl.opcode(op) == 88), srvs[44])
         return gl.rebuild(raw, version, decl, body)
 
     native = gl.repack(stock, declare)
-    # Older grid_link only patches sprite 1. Reuse the linked prefix and the
-    # lowered artwork declarations, keeping each sprite's own native tail.
-    v, decl, ops = gl.parts(code(gl.ui(native, overlay, rows), 1))
-    _, _, tail = gl.parts(code(native, 1))
-    if not tail or ops[-len(tail) :] != tail:
-        raise ValueError("Unexpected native UI tail")
-    prefix = ops[: -len(tail)]
-    # Packed artwork, SV_Position, temporary count and the Grid SRV (t48).
-    extra = [
-        d for d in decl
-        if gl.opcode(d) in (53, 100, 104) or (gl.opcode(d) == 88 and d[2] == 48)
-    ]
-
-    def patch(raw, index):
-        if index not in SPRITES:
-            return raw
-        version, merged, body = gl.merge(raw, (v, extra, prefix))
-        return gl.rebuild(raw, version, merged, prefix + body)
-
-    result = bytearray(gl.repack(native, patch))
+    # grid_link lowers artwork and patches every sprite variant, including
+    # the two colour transforms. A navigation-only shader never requests T48.
+    result = bytearray(gl.ui(native, overlay, rows))
+    required = sum(1 << slot for slot in srvs)
     for index in SPRITES:
         offset = variant_start(result, index) + 52
         (mask,) = struct.unpack_from("<Q", result, offset)
-        struct.pack_into("<Q", result, offset, mask | (1 << 44) | (1 << 48))
+        struct.pack_into("<Q", result, offset, mask | required)
     return bytes(result)
 
 
@@ -143,7 +129,7 @@ def build(out: Path, stock: Path = STOCK, base: Path = BASE):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stock", type=Path, default=STOCK)
-    parser.add_argument("--base", type=Path, default=BASE)
+    parser.add_argument("--base", type=Path, default=BASE, help=argparse.SUPPRESS)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     print(json.dumps(build(args.out, args.stock, args.base), indent=2))

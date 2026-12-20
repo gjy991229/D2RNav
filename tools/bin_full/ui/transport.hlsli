@@ -1,12 +1,19 @@
+#ifndef CUSTOM_UI
+#define DRAW_MONSTERS 1
 #define CROWN_ONLY 0
 #define SHOW_BOSS 1
 #define SHOW_CROWN 1
 #define SHOW_DOT 1
 #define SHOW_NAMES 1
+#define BOSS_NAMES 1
+#define DANGER_NAMES 1
 #define SHOW_LINE 1
 static const uint omitted[6]={0u,0u,0u,0u,0u,0u};
 bool skipID(uint id){return (omitted[min(id/32,5)]&(1u<<(id%32)))!=0;}
+#endif
+#if DRAW_MONSTERS
 Texture3D<float4> volume:register(t48);
+#endif
 Texture2D<float4> atlas:register(t10);
 cbuffer Environment:register(b10){uint4 env[87];}
 
@@ -33,6 +40,7 @@ uint p3T44(uint sid,uint i,bool header){
 }
 uint p3B(uint i){return p3T44(1u,i,false);}
 uint wordAt(uint n){return p3T44(2u,n-216u,false);}
+#if DRAW_MONSTERS
 uint p3Piece(uint k){
  float v=volume.Load(int4(k&31u,k>>10u,(k>>5u)&31u,0)).w;
  return (uint(round(saturate(-v)*2048.0))-1u)&2047u;
@@ -47,6 +55,7 @@ uint gridWord(uint i){
  else v=p3B(i);
  return v;
 }
+#endif
 struct P3Stream { uint state,stamp,mode,regular,special; };
 P3Stream p3Empty(){
  P3Stream r={1u,VOID32,VOID32,VOID32,VOID32};
@@ -95,6 +104,7 @@ P3Stream p3Packet(uint sid,uint now){
  }
  return r;
 }
+#if DRAW_MONSTERS
 P3Stream p3Volume(uint now){
  P3Stream r=p3Empty();
  uint3 dims;volume.GetDimensions(dims.x,dims.y,dims.z);
@@ -125,6 +135,7 @@ uint p3Pick(P3Stream bin,P3Stream grid){
   // also handles tick zero immediately after 0xffffffff.
   return grid.state==0u && (bin.state!=0u||bin.stamp-grid.stamp!=1u)?2u:bin.state==0u?1u:0u;
 }
+#endif
 bool p3HasField(){
  uint2 size;p3Field.GetDimensions(size.x,size.y);
  return all(size>=uint2(576,228))&&all(size<=32768u);

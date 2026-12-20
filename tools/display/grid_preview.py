@@ -13,13 +13,14 @@ else:
 
 
 @lru_cache(maxsize=80)
-def font(size, lang="zhCN", bold=False):
-    f = (
-        ("malgunbd.ttf" if bold else "malgun.ttf")
-        if lang == "koKR"
-        else ("msyhbd.ttc" if bold else "msyh.ttc")
-    )
-    return ImageFont.truetype(str(nw.typeface.SYSTEM / f), max(9, round(size)))
+def font(size, lang, face=None):
+    fallback = "malgun.ttf" if lang == "koKR" else "msyh.ttc"
+    if face:
+        # Match the exported navigation font. Imported IDs are never paths.
+        path = nw.typeface._catalog().get(face, (nw.typeface.SYSTEM / fallback,))[0]
+    else:
+        path = nw.typeface.SYSTEM / ("malgunbd.ttf" if lang == "koKR" else "msyhbd.ttc")
+    return ImageFont.truetype(str(path), size)
 
 
 @lru_cache(maxsize=3)
@@ -50,6 +51,7 @@ def scene(w, h):
 
 
 def render(s, width, height, showmap=True, home="center", guides=True, focus=None):
+    s = nw.effective(s)
     w = max(width, 400)
     h = max(height, 225)
     k = h / 1080
@@ -66,8 +68,8 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
     def point(x, y, r, c):
         d.ellipse((x - r, y - r, x + r, y + r), fill=c)
 
-    def plate(x, y, txt, col, alpha=1, sz=21, bg=0.74):
-        f = font(max(10, sz * k), lang, True)
+    def plate(x, y, txt, col, alpha=1, sz=21, bg=0.74, face=None):
+        f = font(max(10, round(sz * k)), lang, face)
         tw = f.getlength(txt) / 2 + 5
         th = max(8, sz * k * 0.7 + 2)
         x = min(w - tw, max(tw, x))
@@ -85,7 +87,7 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
         else (w * (1 / 6 if home == "left" else 5 / 6), h / 6)
     )
     mini = home != "center"
-    scale = k * (0.57 if mini else 1)
+    scale = k * (0.5 if mini else 1)
     if showmap:
 
         def iso(x, y):
@@ -162,7 +164,12 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
                         point(x, y, r + 1, tint("#060d19", a))
                         point(x, y, r, tint(color, a))
             bx, by = mx - 107 * f, my - 79 * f
-            if s["crowns"]:
+            if s["crowns"] and s["eliteDots"]:
+                color = s["crownColor"] if s["markerTint"] else (
+                    "#57dfff" if s["classColors"] else "#13ffff"
+                )
+                point(bx, by, max(2, s["dotSize"] * .056 * f), tint(color, a))
+            elif s["crowns"]:
                 u = max(0.39, f * s["crownSize"] / 100)
                 d.polygon(
                     [
@@ -184,11 +191,17 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
                 "enUS": ["D", "(Cv)", "Cu Lt", "Fi Co"],
                 "koKR": ["악", "(선)", "저전", "화냉"],
             }[lang]
-            words = " ".join(
-                x
-                for x, key in zip(parts, ("family", "auras", "affixes", "immunities"))
-                if s[key]
-            )
+            if not s["auraMask"] & 2:
+                parts[1] = ""
+            for i, key, masks in [(2, "affixMask", (1, 16)), (3, "immuneMask", (4, 16))]:
+                cells = parts[i].split() if lang == "enUS" else list(parts[i])
+                parts[i] = (" " if lang == "enUS" else "").join(
+                    v for v, bit in zip(cells, masks) if s[key] & bit
+                )
+            title = (parts[0] if s["family"] else "") + (parts[1] if s["auras"] else "")
+            affixes = parts[2] if s["affixes"] else ""
+            immunities = parts[3] if s["immunities"] else ""
+            words = " | ".join(filter(None, (title, affixes, immunities)))
             if words:
                 plate(bx, by - 31 * f, words, "#ffc879", a, 19, s["monsterPlate"] / 100)
             x, y = mx + 222 * f, my - 48 * f
@@ -200,7 +213,13 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
                     tint(s["bossColor"] if s["markerTint"] else "#fe7849", a),
                 )
                 point(x, y, 2, tint("#411918", a))
-            if s["names"]:
+            if s["names"] and s["dangerNames"]:
+                plate(
+                    mx - 169 * f, my + 62 * f,
+                    {"zhCN": "电鬼", "enUS": "Soul", "koKR": "영혼"}[lang],
+                    "#acdcff", a, 19, s["monsterPlate"] / 100,
+                )
+            if s["names"] and s["bossNames"]:
                 plate(
                     x,
                     y + 27 * f,
@@ -215,7 +234,8 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
     ry = cy * s["rangeY"] * 0.01
     floor = min(ry, cy - s["bottom"] * k)
     if mode == "Map":
-        rx, ry = (285 * k, 143 * k) if mini else (428 * k, 253 * k)
+        zoom = scale / 0.70 if mini else scale
+        rx, ry = (285 * zoom, 143 * zoom) if mini else (428 * zoom, 253 * zoom)
         floor = ry
         cx, cy = mx, my
     if guides and mode in ("Full", "Map") and not (mode == "Map" and not showmap):
@@ -300,6 +320,7 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
                     a,
                     s["fontSize"] * s["panelScale"] / 100,
                     s["plateAlpha"] / 100,
+                    s["font"],
                 )
             marker(
                 xx - (88 * u if s["labels"] else 0),
@@ -328,7 +349,7 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
                     )
                 )
                 ty = yy + 36 * k if pin or dy < 0 else yy - 36 * k
-                plate(tx, ty, labels[i], col, a, s["fontSize"], s["plateAlpha"] / 100)
+                plate(tx, ty, labels[i], col, a, s["fontSize"], s["plateAlpha"] / 100, s["font"])
             marker(xx, yy, math.atan2(dy, dx), col, pin, k)
     if guides:
         y = h - 39 * k

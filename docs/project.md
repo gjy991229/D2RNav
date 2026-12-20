@@ -1,21 +1,39 @@
-# D2RNav 3.1.0 构建与验证
+# D2RNav 3.1.0 · BIN 工作版构建与验证
 
-[玩家安装](../README.md) · [编辑器](../developer/README.md) · [整合构建依赖](../tools/grid/README.md)
+[安装](../README.md) · [自定义工具](../developer/README.md) · [中文 Full 基线](../tools/bin_full/README.md) · [历史 Grid 回放](../tools/grid/README.md)
 
-正式版本号读取仓库根目录 VERSION。四个模式和三个语言的定义位于 tools/display/navwatch.py。Windows 构建环境需具备整合构建依赖及相应字体。
+此分支沿用根目录 VERSION。生成 12 个本地 ZIP 和 Windows 编辑器不会创建标签、上传文件或安装模组。游戏为 D2R 3.4.95039 高清模式、地狱难度。
+
+## 本地复建
+
+在 Windows x64 的仓库根目录执行。需要 Windows SDK 10.0.26100.0、系统 D3DCompiler、微软雅黑、Arial 和 Malgun Gothic。此批 ZIP 和 EXE 使用相同的 Python 3.10.10、Pillow 9.5.0、PyInstaller 5.11 环境。更换系统字库或 Pillow 版本可能改变渲染哈希。验证时保留 Python 断言。
+
+准备四份原版 95039 着色器 `cs_light_bin_c.bin`、`cs_light_grid_c.bin`、`ps_global_attenuation_p.bin` 和 `ps_ui_p.bin`，放在 `artifacts/vfx-stock-95039/native`。将已有的 `shader_tool.exe` 放在 `artifacts/grid/studio`，也可以在 bundle 命令中使用 `--native` 与 `--assembler` 指定来源。构建时检查来源哈希。
 
 ```powershell
-python -m tools.grid
-python -m tools.grid.bundle
-python tools/display/build_exe.py
-python -m tools.grid.release
-python -m tools.grid.check_builder
-python -m tools.grid.check_hud
+python -B -m unittest tools.bin_full.test_build tools.bin_full.compute.test_portable
+python -B -m tools.grid.bundle
+python -B -m tools.grid.release
+python -B tools/display/build_exe.py --output artifacts/bin-all-95039/developer
+python -B -m tools.grid.check_builder --exe artifacts/bin-all-95039/developer/D2RNavBuilder.exe --packages artifacts/bin-all-95039/packages --out artifacts/bin-all-95039/validation-3.1.0.json --seed 95039
 ```
 
-构建脚本将 ZIP、编辑器、manifest.json 和 SHA256SUMS 写入 artifacts/release-3.1.0。每包解压后校验整个目录。独立 EXE 从临时路径逐一核对三种语言的 Map 包，另校验其余模式的默认配置、默认全屏基准及四种随机自定义配置，随机种子与哈希保存在 artifacts/grid/studio/validation.json。
+1. [bundle](../tools/grid/bundle.py) 从固定输入生成 `artifacts/grid/studio/render.zip`。保留整合和纯导航两套 BIN、Grid、全局衰减以及 UI 模板。直接重建时无需提取旧发行包。
+2. [release](../tools/grid/release.py) 通过 [navwatch](../tools/display/navwatch.py) 导出四种模式和三种语言，逐个解压并检查目录摘要，在 `artifacts/bin-all-95039/packages` 写入清单及 ZIP 校验值。可用 `--out` 修改目录。
+3. [check_builder](../tools/grid/check_builder.py) 在单独的临时目录运行 EXE。比较 12 份标准输出和 14 份配置，覆盖四份纯导航、定制布局、筛选、预设、旧配置和随机样式。EXE 从父目录创建 D2RNav，已有同名目录时中止。
+4. 校验通过后，将 12 个 ZIP、manifest.json、SHA256SUMS 同步至 `packages`。将 EXE、它的独立 SHA256SUMS 和验证 JSON 放入 `developer`。运行 `python -B -m unittest tools.bin_full.test_packages` 复查仓库中的实际文件。此项只需要 Python 标准库。
 
-核对后将当前版本的十二包、清单和仅含 ZIP 的校验值放入 packages，编辑器与其校验值放入 developer。发布目录内的 SHA256SUMS 同时覆盖编辑器和十二个 ZIP。各 ZIP 仅含 D2RNav 目录，游戏启动参数固定为 `-mod D2RNav -txt`。旧版 tools/release.py 用于历史构建。
+## 当前生产路径
+
+- 导航由 BIN 计算。低、中、高 VFX 通常走 Grid 怪物表，极高通常走 BIN。导航段与怪物段独立传输，UI 使用 T44 或 T48 中相应的有效结果。
+- 三个 HUD 模式各有 188 项。键鼠、手柄使用独立 HUD 入口与同一个导航层。Map 只有 183 项，省略三个 HUD 布局及两份全屏字体图集。四模式的怪物标记随原生地图开关。
+- 关闭怪物时不生成怪物表和特效。专用 BIN 和全局衰减只发布导航，Grid 仅处理原生照明并过滤定位灯。八职业仍提供启动判据，实际导航坐标从相机投影计算。
+- 标准包仅写模组名与 95039 构建标记。自定义安装若已占用属性 368 或 369，整合时须同步核对相关表和引用。
+- [地图防抖](automap-stability.md)以当前坐标与地图几何原点确定位置。[词缀补偿](monster-affix-flicker.md)针对短暂缺测。允许有效免疫随战斗变化。单光环归属和多人交叉仍需实机核对。
+
+## 离线验证边界
+
+三语言四模式的 ZIP、EXE 一致性和着色器资源检查只能证明文件与离线样本表现。进入游戏后应再覆盖四档 VFX 冷启动和切换、中央及左右地图、键鼠与手柄、DLSS、传送与跨幕加载。旧 T48 单路径回放不能验证 T44 传输。
 
 ## 历史记录 · 2.1.0 成品的目标、文字与小站
 

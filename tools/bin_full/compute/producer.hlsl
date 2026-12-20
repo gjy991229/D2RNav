@@ -104,11 +104,19 @@ void main(uint3 group : SV_GroupID, uint lane : SV_GroupIndex) {
     // Every lane participates before uniform group rejection. No intergroup
     // waiting. All published slots are owned by this group's native XY lanes.
     AllMemoryBarrierWithGroupSync();
+#ifdef NAV_ONLY
+    // Specialize the whole dispatch to N. Keep its tile ownership and packet
+    // layout unchanged, including the mirror read by global attenuation.
+    if (group.x!=1u || group.y!=0u || group.z!=0u) return;
+    const uint sid=2u;
+#else
     if (group.x>=2u || group.y!=0u || group.z!=0u) return;
     // No monster pulse or history traffic on the Grid-only path. Uniform
     // across group 0, after the native pass. GA applies the same skip.
     [branch]if(group.x==0u && env[85].w!=0u && env[86].w!=0u)return;
-    uint sid=group.x+1u, tick=env[49].z;
+    uint sid=group.x+1u;
+#endif
+    uint tick=env[49].z;
     uint nc, nb, nd, stride, rows;
     counts.GetDimensions(nc,stride);
     bins.GetDimensions(nb,stride);

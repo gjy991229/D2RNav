@@ -1,13 +1,30 @@
 #include "transport.hlsli"
+#if DRAW_MONSTERS
 #include "markers.hlsli"
+#endif
 #include "navigation.hlsli"
 
 float4 main(float4 position:SV_Position,float2 uv:TEXCOORD0):SV_Target{
  uint w,h;atlas.GetDimensions(w,h);
  uint now=env[49].z;
+ #if !MAP_MODE
  [branch]if((w==6144&&h==2160)||(w==3072&&h==1080)){
     float scale=rcp(max(.0001,abs(ddy(uv.y))*1080.));
     float2 local=(uv-.5)*float2(3072,1080);
+    #if PANEL_MODE
+    // A fixed panel is independent of the screen-edge coverage masks.
+    [branch]if(p3HasField()){
+       float2 size=float2(asfloat(p3FastWord(2u,124u)),1080.);
+       float2 px=local+.5*size;
+       float2 p=px-size*float2(.5,PANEL_Y);
+       [branch]if(abs(p.x)>panelRadius||p.y< -125||p.y>32)discard;
+       P3Stream nav=p3Packet(2u,now);
+       [branch]if(nav.state==0u&&nav.mode==0x57460103u&&size.x>=640.&&size.x<=8000.){
+          float4 ink=drawPanel(p);
+          if(ink.a>0)return float4(ink.rgb/max(ink.a,.0001),ink.a);
+       }
+    }
+    #else
     // Only prefilter on coverage. No text or target is drawn until the full
     // original header and independent N stamp have passed.
     [branch]if(p3HasField()){
@@ -25,8 +42,11 @@ float4 main(float4 position:SV_Position,float2 uv:TEXCOORD0):SV_Target{
        if(ink.a>0)return float4(ink.rgb/max(ink.a,.0001),ink.a);
     }
     }}}}
+    #endif
     discard;
  }
+ #endif
+ #if DRAW_MONSTERS || MAP_MODE || DIAGNOSTICS
  bool low=w==7968&&h==668;
  [branch]if(low||(w==15920&&h==1332)){
    float2 q=uv*float2(w,h);
@@ -37,6 +57,17 @@ float4 main(float4 position:SV_Position,float2 uv:TEXCOORD0):SV_Target{
    mapPixelsPerUnit=rcp(max(float2(abs(ddx(px.x)),abs(ddy(px.y))),.001));
    [branch]if(frame==0u&&all(abs(px)<float2(452,305))){
       bool haveField=p3HasField();
+      #if DIAGNOSTICS
+      // The small status mark belongs to the native player glyph.
+      [branch]if(haveField&&abs(px.x)<3.&&px.y>11.&&px.y<14.){
+         P3Stream status=p3Packet(2u,now);
+         if(!status.state&&status.mode!=0x57460103u)
+            return float4(status.mode==0x57460101u?float3(1,.65,0):
+                          status.mode==0x57460102u?float3(.2,.55,1):float3(1,.12,.05),1);
+      }
+      #endif
+      #if DRAW_MONSTERS || MAP_MODE
+      #if DRAW_MONSTERS
       P3Stream g=p3Volume(now),b=p3Empty();
       [branch]if(g.state==0u && g.stamp!=now && haveField && !p4GridOnly()){
         [branch]if(p3Raw(928u)==(now&7u))b=p3Packet(1u,now);
@@ -48,6 +79,20 @@ float4 main(float4 position:SV_Position,float2 uv:TEXCOORD0):SV_Target{
          [branch]if(p3UseGrid)camera=p3Grid(104u);
          else camera=p3FastWord(1u,104u);
          float2 dimensions=float2(camera&65535u,camera>>16);
+      #else
+      [branch]if(haveField){
+         float2 dimensions=0;
+      #endif
+      #if MAP_MODE
+         // N carries its own viewport even when neither M route is live.
+         // Prefer the current monster camera when Grid alone is available.
+         [branch]if(haveField&&now-p3FastWord(2u,40u)<=1u){
+            float width=asfloat(p3FastWord(2u,124u));
+            uint height=p3FastWord(2u,206u);
+            if(width>=640.&&width<=8000.&&height>0u)
+               dimensions=float2(width*height/1080.,height);
+         }
+      #endif
 
     precise float2 mapPx=px;
     float2 size=float2(1080.*dimensions.x/max(1.,dimensions.y),1080.);
@@ -94,9 +139,31 @@ float4 main(float4 position:SV_Position,float2 uv:TEXCOORD0):SV_Target{
       mapPx=anchor+(px-anchor)*drift;
       // Affix plate edges use this derivative too.
       mapPixelsPerUnit=lerp(pixelsPerUnit.xx,mapPixelsPerUnit,drift);
-
+      #if MAP_MODE
+      // Match publishLayout's local units before consulting the N mask.
+      float zoom=mini?.70:1.;
+      float2 limit=min((mini?float2(.16,.155):float2(.24,.255))*size-16.,
+                       mini?float2(285,143):float2(428,253));
+      float2 delta=mapPx*zoom;
+      [branch]if(haveField&&all(abs(delta)<=limit+23.)){
+         uint viewID=mini?2u:1u,base=43u+viewID*82u;
+         uint2 cell=min(uint2(saturate(.5+.5*delta/(limit+23.))*uint2(64,36)),uint2(63,35));
+         uint mask=p3NByte(base+cell.x/4u,cell.x&3u)&p3NByte(base+16u+cell.y/4u,cell.y&3u);
+         [branch]if(mask){
+            P3Stream nav=p3Packet(2u,now);
+            [branch]if(nav.state==0u&&nav.mode==0x57460103u){
+               float4 ink=renderPins(delta,0,limit,0,pixelsPerUnit/zoom,viewID,size);
+               if(ink.a>0)return float4(ink.rgb/max(ink.a,.0001),ink.a);
+            }
+         }
+      }
+      #endif
     }
 
+         #if DRAW_MONSTERS
+         #ifdef MAP_SCALE
+         mapPx/=MAP_SCALE;
+         #endif
          [branch]if(route==0u&&p3Visible(mapPx)){
              b=p3Packet(1u,now);route=p3Pick(b,g);
          }
@@ -104,9 +171,12 @@ float4 main(float4 position:SV_Position,float2 uv:TEXCOORD0):SV_Target{
          float4 ink=drawMap(mapPx);
          if(ink.w>0)return markerColor(ink);
          }
+         #endif
       }
+      #endif
    }
    if(any(abs(px)>float2(17,9)))discard;
  }
+ #endif
  return 12345.625;
 }

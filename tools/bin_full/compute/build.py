@@ -54,12 +54,15 @@ def navigation():
     return helper + "\n" + body
 
 
-def link_bin(raw, native):
+def link_bin(raw, native, *, nav_only=False):
     ir = core.extended_product(raw)
     # The M and N branches run in separate groups. Share storage so the
     # linked program fits in 32 KiB even though the individual arrays do not.
     lookup = re.search(r'^(@"[^"]*\?lookup[^"]*") = .*global \[4608 x i32\].*$', ir, re.M)
     arena = re.search(r'^(@"[^"]*\?arena[^"]*") = .*global \[5120 x i32\]', ir, re.M)
+    if nav_only:
+        lighting.require(lookup and "@monster@@" not in ir, "Unexpected monster code in navigation")
+        return lighting.link_bin(ir, native, nav_only=True)
     lighting.require(lookup and arena, "Unexpected navigation or monster scratch layout")
     ir = ir.replace(lookup[0], "").replace(lookup[1], arena[1])
     ir = ir.replace("[4608 x i32]", "[5120 x i32]")
@@ -75,19 +78,18 @@ def shared_bytes(ir):
     return total
 
 
-def envelope(stage, stock, code):
+def envelope(stage, stock, code, *, extra_buffers=LIGHT_BUFFERS):
     table = stock.index(b"PRM[PRM[")
     pos = table + sum(struct.unpack_from("<I4xI", stock, table + 20))
     blob = bytearray(replace_permutation(stock, code, sha256(stock[pos + 92 :]).hexdigest()))
     initial = BINDINGS[stage]
     lighting.require(struct.unpack_from("<5Q", blob, pos + 44) == initial, "Unexpected SHAD")
-    struct.pack_into("<Q", blob, pos + 76, initial[4] | LIGHT_BUFFERS)
+    struct.pack_into("<Q", blob, pos + 76, initial[4] | extra_buffers)
     return blob
 
 
-def compile_stage(stage, stock, native, sdk, assembler, work):
+def stage_ir(stage, native, sdk, work, *, nav_only=False, template=False):
     dxc = sdk / "dxc.exe"
-    output = work / f"cs_light_{stage}_c.cso"
     args = [dxc, "-T", "cs_6_0", "-E", "main", "-HV", "2021", "-O3", "-WX"]
     source = HERE / "monster/grid.hlsl"
     if stage == "bin":
@@ -98,20 +100,32 @@ def compile_stage(stage, stock, native, sdk, assembler, work):
         )
         # Only the unlinked BIN exceeds the shared-memory budget.
         args.extend(["-Vd", "-I", HERE])
+        if nav_only:
+            args.append("-DNAV_ONLY")
+        if template:
+            args.append("-DNAV_LAYOUT_TEMPLATE")
     raw = work / "raw.dxil"
     subprocess.run([*args, "-Fo", raw, source], cwd=work, check=True)
 
-    def dump(path):
-        return subprocess.check_output([dxc, "-dumpbin", path], cwd=work).decode().replace("\r", "")
-
-    original = dump(raw)
-    link = link_bin if stage == "bin" else lighting.link_grid
-    optimized = lighting.inline(link(original, native), sdk)
+    original = dump(dxc, raw)
+    linked = (link_bin(original, native, nav_only=nav_only) if stage == "bin"
+              else lighting.link_grid(original, native))
+    optimized = lighting.inline(linked, sdk)
     lighting.validate(optimized)
+    return original, optimized
+
+
+def dump(dxc, path):
+    return subprocess.check_output([dxc, "-dumpbin", path]).decode().replace("\r", "")
+
+
+def compile_stage(stage, stock, native, sdk, assembler, work, *, nav_only=False):
+    output = work / f"cs_light_{stage}_c.cso"
+    original, optimized = stage_ir(stage, native, sdk, work, nav_only=nav_only)
     linked = work / "linked.ll"
     linked.write_text(optimized, encoding="utf-8")
     subprocess.run([assembler, "assemble", linked, output, sdk], cwd=work, check=True)
-    final = dump(output)
+    final = dump(sdk / "dxc.exe", output)
     lighting.validate(final)
     lighting.require(lighting.resources(final) == lighting.resources(original), "Resource mismatch")
     lighting.require("NumThreads=(8,4,4)" in final, "Unexpected group size")

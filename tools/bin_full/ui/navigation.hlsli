@@ -118,7 +118,7 @@ float textCoverage(uint id, float2 pos) {
                 glyphColumn(right, p + int2(1,0), f.y), f.x);
 }
 
-static const float paperAlpha = 0.7200;
+static const float paperAlpha = .72;
 
 float3 accentFor(Target t, bool arrived) {
     return arrived ? float3(.09, .83, .46) :
@@ -202,7 +202,7 @@ float4 paintEdge(float4 scene, float2 r, float2 q, float2 direction,
     [branch] if(e.x<hw && e.y<15. && e.x+e.y<hw+11.)
         return panelInk(tint,textCoverage(t.id,r));
     if(any(abs(q)>reach))return 0.; // Rounded cache box beyond the cut corner.
-    q /= magnify*1.00000;
+    q /= magnify;
     float sd = markerDistance(q, direction, onGround, !onGround && t.approximate);
     // Edge distinguishes estimated ground points with a split diamond.
     if (onGround && t.approximate) sd = min(sd, abs(q.x) - 1.6);

@@ -88,16 +88,26 @@ def particle(raw, high):
 
 
 def data(archive):
-    """Read the allowlist only. Two existing 3.1.0 archives differ in player layouts."""
+    """Use pinned inputs, never a previously generated distribution as a build dependency."""
     rules = read_json("affixes.json")
     with (ASSETS / "lights.csv").open(encoding="ascii", newline="") as stream:
         lights = {r["MonStatsEx"]: int(r["code"]) for r in csv.DictReader(stream)}
-    with zipfile.ZipFile(ASSETS / "fixed.zip") as fixed, zipfile.ZipFile(archive) as source:
+    common_path = ASSETS.parents[2] / "scripts/wayfinder/assets/common.zip"
+    with (
+        zipfile.ZipFile(ASSETS / "fixed.zip") as fixed,
+        zipfile.ZipFile(common_path) as common,
+        zipfile.ZipFile(archive) as source,
+    ):
         fixed_keys = set(fixed.namelist())
         for key, digest in read_json("manifest.json").items():
             if not key.startswith("data/") or key.startswith(SHADERS):
                 continue
-            raw = fixed.read(key) if key in fixed_keys else source.read(PREFIX + key)
+            if key in fixed_keys:
+                raw = fixed.read(key)
+            elif key in common.NameToInfo:
+                raw = common.read(key)
+            else:
+                raw = source.read(PREFIX + key)
             if sha256(raw).hexdigest() != digest:
                 if key.startswith("data/global/excel/") and not key.endswith("/itemstatcost.txt"):
                     raw = excel(raw, Path(key).stem, rules, lights, base="/base/" in key)

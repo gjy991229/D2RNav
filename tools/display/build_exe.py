@@ -1,10 +1,13 @@
 """Build and audit the standalone Windows developer tool. Never write to packages/."""
 
 import argparse
+import hashlib
 import os
 import platform
+import shutil
 import subprocess
 import sys
+import zipfile
 from importlib.metadata import distribution
 from pathlib import Path
 
@@ -111,6 +114,13 @@ def resources(folder):
     for path in files.values():
         if not path.is_file():
             raise FileNotFoundError(f"先运行 python -m tools.grid.bundle，缺少 {path}")
+    with zipfile.ZipFile(source / "render.zip") as archive:
+        required = {
+            "bin_sizes", "bin_full.ll", "bin_only.ll",
+            "bin_navigation.bin", "grid_navigation.bin", "ga_navigation.bin",
+        }
+        if required.difference(archive.namelist()):
+            raise ValueError("请运行 python -m tools.grid.bundle 更新 BIN 导出资源")
     return files
 
 
@@ -127,7 +137,6 @@ def audit(binary, resources):
     required = {
         "navwatch",
         "grid_link",
-        "hud_modes",
         "grid_preview",
         "desktop_targets",
         "translations",
@@ -138,12 +147,16 @@ def audit(binary, resources):
         "typeface",
         "tkinter",
         "PIL.ImageTk",
-        "scripts.wayfinder.core.shad",
+        "scripts.wayfinder.mod_metadata",
+        "tools.bin_full.compute.portable",
+        "tools.bin_full.ui.build",
+        "tools.bin_full.ui.modes",
         "concurrent.futures.thread",
     }
     if required - modules:
         raise RuntimeError(sorted(required - modules))
     banned = modules & {
+        "hud_modes",
         "desktop_engine",
         "desktop_preview",
         "exporter",
@@ -225,6 +238,8 @@ def freeze(entry, files, work):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--work", type=Path, default=WORK, help="Build directory under artifacts/")
+    parser.add_argument("--output", type=Path, default=OUTPUT, help="developer/ or an isolated directory under artifacts/")
     parser.add_argument(
         "--test",
         action="store_true",
@@ -237,24 +252,25 @@ def main():
         or platform.machine().upper() not in ("AMD64", "X86_64")
     ):
         parser.error("Use 64-bit Python on Windows x64")
-    if WORK.resolve() != WORK or OUTPUT.resolve() != OUTPUT:
+    work = args.work.absolute()
+    output = args.output.absolute()
+    artifacts = ROOT / "artifacts"
+    if (work.resolve() != work or artifacts not in work.parents
+            or output.resolve() != output or (output != OUTPUT and artifacts not in output.parents)):
         parser.error("Unexpected output path")
-    files = resources(WORK / "bundle")
+    files = resources(work / "bundle")
     if args.test:
         return
-    binary = freeze(HERE / "desktop.py", files, WORK)
-    OUTPUT.mkdir(exist_ok=True)
-    import hashlib
-    import shutil
-
-    shutil.copyfile(binary, OUTPUT / binary.name)
-    shutil.copyfile(files["renderer/NOTICE.txt"], OUTPUT / "NOTICE.txt")
-    (OUTPUT / "SHA256SUMS").write_text(
+    binary = freeze(HERE / "desktop.py", files, work)
+    output.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(binary, output / binary.name)
+    shutil.copyfile(files["renderer/NOTICE.txt"], output / "NOTICE.txt")
+    (output / "SHA256SUMS").write_text(
         f"{hashlib.sha256(binary.read_bytes()).hexdigest()}  {binary.name}\n",
         encoding="ascii",
         newline="\n",
     )
-    print(OUTPUT / binary.name)
+    print(output / binary.name)
 
 
 if __name__ == "__main__":
