@@ -20,7 +20,7 @@ void locateAndPublish(){
   }
  }
  if(face<6||!observed||(fresh&&bins[0].words[221]==stHash))bins[0].words[224]=0;
- else if(stage&&face>=6&&observed>=12)bins[0].words[224]=0x427019b0u^face;
+ else if(stage&&face>=6&&observed)bins[0].words[224]=0x427019b0u^face;
  bins[0].words[WF_POSITION]=0;
  if(!fresh){
   bins[0].words[216]=0;bins[0].words[WF_SEED]=0;bins[0].words[218]=0;

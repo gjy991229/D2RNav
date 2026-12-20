@@ -1,5 +1,9 @@
 // One active 8 x 4 x 4 group solves navigation. All groups retain the
 // same x/y coverage for the native 8 x 4 light binning pass in z=0.
+#ifdef WF_BIN_PACKET
+void navigate(uint lane){
+ uint entries;lights.GetDimensions(entries);
+#else
 [numthreads(8,4,WORKERS/32)]
 void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
  if(any(group))return;
@@ -8,12 +12,18 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
  if(!nd||min(nc,nb)<4)return;
  AllMemoryBarrierWithGroupSync();
  if(used(counts[0])>WF_LIMIT)return;
+#endif
  uint total=layout[2].y+layout[3].x;
+#ifdef WF_BIN_PACKET
+#define SEED_SLOT(i) packet[(i)-216]
+#else
+#define SEED_SLOT(i) bins[0].words[i]
+#endif
  if(lane==0){
-  bins[0].words[WF_STATUS]=0;
+  SEED_SLOT(WF_STATUS)=0;
   mapStep=1;
-  stHash=0;landmarkIndex=0xffffffffu;gridFromTown=0;nearestRank=0xffffffffu;gridHash=0;ready=0;matching=0;alternate=0;phase=0;stage=0;found=0;failed=0;chosen=0xffffffff;maximum=0;bad=0;face=4;anchor=0;nowAct=0;
-  observed=0;floors=0;firstFloor=0xffffffffu;ranked=0;primaryCount=0;extraCount=0;
+  stHash=0;landmarkIndex=0xffffffffu;gridFromTown=0;nearestRank=0xffffffffu;gridHash=0;ready=0;matching=0;alternate=0;phase=0;stage=0;found=0;failed=0;chosen=0xffffffff;maximum=0;evidenceHash=0;resumeAt=0;moreWork=0;face=4;anchor=0;nowAct=0;
+  observed=0;floors=0;firstFloor=0xffffffffu;ranked=0;fullViews=0;useGuard=0;
   actIndex=0xffffffffu;actorIndex=0xffffffffu;
   siteIndex=0xffffffffu;sceneActs=0;
  }
@@ -88,7 +98,7 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
  }
  // A waypoint sometimes loads before the anchor. Relative cell coordinates
  // can still be obtained from the fixed town origin in acts IV and V.
- if(!lane&&!stage&&actIndex!=0xffffffffu&&observed>=12&&(nowAct==4||nowAct==5)){
+ if(!lane&&!stage&&actIndex!=0xffffffffu&&observed&&(nowAct==4||nowAct==5)){
    float2 wp=stationXZ(lights[lightOffset(actIndex&65535)].xyz);
    if(all(wp>=9990)&&all(wp<(nowAct==4?float2(10330,10250):float2(10410,10410)))){
      gridFromTown=nowAct;
@@ -96,7 +106,7 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
      anchor=pairKey(nowAct==4?uint2(1009,1008):uint2(1019,1004));
    }
  }
- if(!lane&&stage&&face>=6&&bins[0].words[224]==(0x427019b0u^face)){
+ if(!lane&&stage&&face>=6&&SEED_SLOT(224)==(0x427019b0u^face)){
    gridFromTown=face-2;
    anchor=pairKey(face==6?uint2(1009,1008):uint2(1019,1004));
  }
@@ -104,7 +114,7 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
  GroupMemoryBarrierWithGroupSync();
  // A room may spawn its special tiles before the separate anchor entity.
  // Score the known camp layouts against occupancy before inverting any seed.
- if(!stage&&floors>=15&&nowAct<=1){
+ if(!stage&&floors&&nowAct<=1){
   if(lane<40){
    uint2 t=unpackKey(camps[lane]);
    if(all(abs(int2(t)-int2(unpackKey(firstFloor)))<=int2(56,40))){
@@ -114,7 +124,7 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
      uint bit=occupancy(t+uint2(pos%31,pos/31)-15);
      score+=(WORK_AT(bit>>5).x>>(bit&31))&1;
     }
-    if(score>=15)InterlockedMax(ranked,(score<<8)|lane);
+    if(score)InterlockedMax(ranked,(score<<8)|lane);
    }
   }
   GroupMemoryBarrierWithGroupSync();
@@ -164,7 +174,7 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
     if(mask){
       if((mask&(mask-1))!=0){
         cells[j]=0;
-        if(face<4)InterlockedOr(bad,1);
+        // Quarantine this cell, not other independent tiles in the same town.
       }else cells[j]=firstbitlow(mask)+1;
       int2 local=int2(j%31,j/31)-15;
       int4 box=face==4?int4(-5,1,9,7):face==5?int4(2,-3,7,4):face==6?int4(8,-5,11,6):int4(-1,6,12,11);
@@ -172,96 +182,149 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
       uint h=(j*0x9e3779b9u)^mask;
       h=(h^(h>>16))*0x85ebca6bu;h=(h^(h>>13))*0xc2b2ae35u;
       InterlockedXor(gridHash,h^(h>>16));
+      // Also retain a separately mixed sum. Equal 32-bit XOR fingerprints
+      // from different towns must not bypass the room checks.
+      uint v=mask*0x27d4eb2du+j;
+      InterlockedAdd(evidenceHash,(v^(v>>15))*(j*2+1));
     }
   }
   GroupMemoryBarrierWithGroupSync();
   if(!lane){
    uint h=(gridFromTown*0xb382127bu)^gridHash^(anchor*16777619u)^(face<<27)^uint(alternate.x*123+alternate.y*733);
    stHash=h;
-   uint cached=bins[0].words[217];
-   bool known=bins[0].words[216]==SEED_KEY&&bins[0].words[218]==~cached;
-   if(bad||(known&&bins[0].words[221]==h))stage=0;
-   if(face>=4&&bins[0].words[222]==h&&bins[0].words[223]==~h)stage=0;
-   // Hot and rejected grids skip materializing the solver tables.
-   if(stage)loadTownRules(face);
+   uint cached=SEED_SLOT(217);
+   bool known=SEED_SLOT(216)==SEED_KEY&&SEED_SLOT(218)==~cached;
+   bool same=SEED_SLOT(221)==h&&SEED_SLOT(222)==evidenceHash;
+   if(same && ((known&&SEED_SLOT(223)==SEED_OK)||(!known&&SEED_SLOT(223)==SEED_REJECTED)))stage=0;
+   if(stage){
+    loadTownRules(face);
+    // Only invalid (unpublished) state may carry a continuation. The world
+    // geometry fields are not live until the seed has been committed.
+    if(!known&&same&&SEED_SLOT(223)==SEED_BUSY&&
+       SEED_SLOT(235)==(h^evidenceHash^SEED_SLOT(232)^SEED_SLOT(233)^SEED_SLOT(234))){
+     resumeAt=SEED_SLOT(232);
+     if(SEED_SLOT(233)){chosen=maximum=SEED_SLOT(234);found=1;}
+    }
+   }
   }
   GroupMemoryBarrierWithGroupSync();
   if(stage){
-   loadTownQR(face,lane);
-   GroupMemoryBarrierWithGroupSync();
-   uint view=face<4?0:lane/16;
+   uint view=lane/16;
    bool activeView=view<4&&(!(view&1)||alternate.x!=0)&&(!(view&2)||alternate.y!=0);
-   if(activeView)gridDelta=((view&1)?alternate.x:0)+((view&2)?31*alternate.y:0);
+   invertOrder=false;
    if(activeView&&lane==16*view){
-    uint at=0,cnt=0,extra=0;
-    LOOP for(uint j=0;j<ruleAt(at+3);j++){
-     int pos=int(getroomWords(ruleAt(at+2)+j)&1023)+gridDelta;
-     cnt+=uint(cells[pos]!=0);
+    gridDelta=((view&1)?alternate.x:0)+((view&2)?31*alternate.y:0);
+    uint present=0,extra=0,tail=0;
+    float mainSpace=1.,checkSpace=1.;
+    LOOP for(uint j=0;j<ruleAt(3);j++){
+     uint item=getroomWords(ruleAt(2)+j);
+     if(cells[int(item&1023)+gridDelta]){
+      present++;
+      mainSpace*=face<4?12u:item>>18;
+     }
     }
     LOOP for(uint j=0;j<guardSize(face);j++){
-     int pos=int(getguardWords(j)&1023)+gridDelta;
-     extra+=uint(cells[pos]!=0);
+     uint item=getguardWords(j);
+     if(cells[int(item&1023)+gridDelta]){
+      extra++;if(face!=7||j>=5)tail++;checkSpace*=face<4?12u:item>>18;
+     }
     }
-    InterlockedMax(primaryCount,cnt);InterlockedMax(extraCount,extra);
-    bool together=extra>=4||(face>=6&&extra>=2&&cnt>=(face==6?12:15));
-    if(cnt>=(face<4?15:8)&&together){
+    // Budget validation by the actual tile alphabets and number of
+    // alternative room starts. Counts from different alignments cannot mix.
+    uint hypotheses=guardCount(face)*(face>=6?50u:1u);
+    // Pick the cheaper of the two actual inversion vectors. A hole
+    // outside the vector only affects verification and costs no guesses.
+    bool pivot=false;
+    if(face>=5&&present<ruleAt(3)){
+     uint holes=(face==5?6:face==6?9:10)-tail;
+     LOOP for(uint m=0;m<modelCount(face)&&!pivot;m++){
+      uint base=ruleAt(6*m+2)+ruleAt(6*m+3),missing=0;
+      LOOP for(uint k=0;k<ruleAt(6*m+4);k++){
+       uint refTag=getroomWords(base+k);
+       if(refTag)missing+=uint(!cells[int(refTag&1023)+gridDelta]);
+      }
+      pivot=missing>holes;
+     }
+    }
+    if(pivot)InterlockedOr(useGuard,1u<<view);
+    float independent=pivot?mainSpace:checkSpace;
+    uint checks=pivot?modelCount(face)*(face>=6?50u:1u):hypotheses;
+    bool strong=independent>=16.*checks &&
+                mainSpace*checkSpace>=4294967296.*hypotheses*modelCount(face);
+    if(strong){
      InterlockedOr(ready,1u<<view);
-     uint cached=bins[0].words[217];
-     if(bins[0].words[216]==SEED_KEY&&bins[0].words[218]==~cached)if(confirmGame(cached,face))
-      InterlockedOr(matching,1);
+     bool complete=present==ruleAt(3)&&extra==guardSize(face);
+     if(complete)InterlockedOr(fullViews,1u<<view);
+     uint cached=SEED_SLOT(217);
+     if(complete&&SEED_SLOT(216)==SEED_KEY&&SEED_SLOT(218)==~cached&&confirmGame(cached,face))
+      InterlockedOr(matching,1u<<view);
     }
    }
    GroupMemoryBarrierWithGroupSync();
-   if(!matching&&ready){
-    uint models=modelCount(face);
-    // A model and its alignment occupy one contiguous lane range. The
-    // first remainder jobs each get one more lane than the other jobs.
-    uint jobs=models*countbits(ready);
-    uint width=WORKERS/jobs, extra=WORKERS%jobs;
-    uint job=lane<extra*(width+1)?lane/(width+1):(lane-extra)/width;
-    uint share=width+uint(job<extra);
-    uint task=lane-job*width-min(job,extra);
-    uint which=job/models, mask=ready;
-    UNROLL for(uint t=0;t<3;t++)if(t<which)mask&=mask-1;
-    uint slot=firstbitlow(mask);
-    gridDelta=((slot&1)?alternate.x:0)+((slot&2)?31*alternate.y:0);
-    // At most two passes. Only a complete, unresolved observation can
-    // retry the opposite tile order. No lane exits across a group barrier.
-    LOOP for(uint pass=0;pass<2;pass++){
-     searchCamp(job%models,face,share,task);
+   // A full room footprint resolves half-cell aliases before comparing
+   // partial hypotheses that simply put whole rows outside the room.
+   uint aligned=fullViews?fullViews:ready;
+   bool reuse=matching==aligned&&countbits(aligned)==1;
+   if(!reuse&&aligned){
+    // Keep observations for each alignment separate. Check uniqueness
+    // over all matching views, both orders and both room schedules.
+    LOOP for(uint views=aligned;views;views&=views-1){
+     uint slot=firstbitlow(views);
+     gridDelta=((slot&1)?alternate.x:0)+((slot&2)?31*alternate.y:0);
+     fromGuard=(useGuard&(1u<<slot))!=0;
+     uint models=fromGuard?guardCount(face):modelCount(face);
+     uint width=WORKERS/models,extra=WORKERS%models;
+     uint job=lane<extra*(width+1)?lane/(width+1):(lane-extra)/width;
+     uint share=width+uint(job<extra);
+     uint task=lane-job*width-min(job,extra);
+     bool partial=!(fullViews&(1u<<slot));
+     if(fromGuard)loadGuardQR(face,lane);
+     else loadTownQR(face,lane);
      GroupMemoryBarrierWithGroupSync();
-     if(pass||face<6||failed||found||primaryCount!=(face==6?14:18)||extraCount!=(face==6?9:15))break;
-     LOOP for(uint idx=lane;idx<961;idx+=WORKERS){
-      uint v=cells[idx],m=face==6?16:10;
-      if(v&&v<=m)cells[idx]=m+1-v;
+     LOOP for(uint pass=0;pass<2;pass++){
+      invertOrder=pass!=0;
+      searchCamp(job,face,share,task);
+      GroupMemoryBarrierWithGroupSync();
+      bool stop=pass||face<6||failed||(found&&!partial&&countbits(aligned)==1);
+      // Finish reading the previous pass before another wave can change
+      // found/failed or begin writing a different alignment's tables.
+      GroupMemoryBarrierWithGroupSync();
+      if(stop)break;
      }
-     GroupMemoryBarrierWithGroupSync();
     }
    }
    if(!lane){
-    // Commit only a unique candidate checked against both rooms. No speculative
-    // invalidation of either the current seed or the shadow copies.
-    if(matching||(!failed&&found&&maximum==chosen)){
-     if(!matching){
-      if(bins[0].words[217]!=chosen||bins[0].words[216]!=SEED_KEY){
-       bins[0].words[237]=0;bins[0].words[220]=0;bins[0].words[233]=0;
-       bins[0].words[231]=0;bins[0].words[230]=0;
-       // Old shadow slots must not resurrect the previous game if the
-       // first valid observation arrived before the player marker.
+    bool unique=found&&maximum==chosen;
+    bool pending=moreWork&&!failed&&(!found||unique);
+    bool commit=reuse||(!pending&&!failed&&unique);
+    bool changed=!reuse&&(!commit||SEED_SLOT(217)!=chosen||SEED_SLOT(216)!=SEED_KEY);
+    if(changed){
+       SEED_SLOT(237)=0;SEED_SLOT(220)=0;SEED_SLOT(233)=0;
+       SEED_SLOT(231)=0;SEED_SLOT(230)=0;
+#ifndef WF_BIN_PACKET
+       // Old shadow slots must not resurrect the previous game.
        [unroll]for(uint s=1;s<4;s++)if(used(counts[s])<=252)bins[s].words[255]=0;
-      }
-      bins[0].words[217]=chosen;bins[0].words[218]=~chosen;
-      bins[0].words[216]=SEED_KEY;
+#endif
+    }
+    SEED_SLOT(221)=stHash;SEED_SLOT(222)=evidenceHash;
+    if(commit){
+     if(!reuse){
+      SEED_SLOT(217)=chosen;SEED_SLOT(218)=~chosen;SEED_SLOT(216)=SEED_KEY;
      }
-     bins[0].words[221]=stHash;
-     bins[0].words[222]=0;bins[0].words[223]=0;
-    }else if(face>=4&&ready){
-     bins[0].words[222]=stHash;bins[0].words[223]=~stHash;
+     SEED_SLOT(223)=SEED_OK;
+    }else{
+     SEED_SLOT(216)=0;
+     SEED_SLOT(223)=pending?SEED_BUSY:SEED_REJECTED;
+     if(pending){
+      SEED_SLOT(232)=resumeAt+1;SEED_SLOT(233)=found;SEED_SLOT(234)=chosen;
+      SEED_SLOT(235)=stHash^evidenceHash^(resumeAt+1)^found^chosen;
+      stage=0;
+     }
     }
    }
   }
  }
-
+#undef SEED_SLOT
  [branch]if(lane==0){
   stepOnce=mapStep;
   locateAndPublish();

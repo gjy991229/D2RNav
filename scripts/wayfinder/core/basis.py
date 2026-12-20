@@ -1,4 +1,4 @@
-"""Generate the 11 fixed-point lattice bases from the compiled room schedule."""
+"""Generate the fixed-point lattice bases from the compiled room schedule."""
 
 import re
 import struct
@@ -30,7 +30,7 @@ def plane(k):
         u, v = u-q*x, v-q*y
     if x*v-u*y < 0:
         u, v = -u, -v
-    if x*v-u*y != M or max(abs(x), abs(u)) >= B:
+    if x*v-u*y != M or max(abs(x), abs(u)) >= 2*B:
         raise ValueError(f"Unsupported basis for k={k}")
 
     def center(numerator):
@@ -61,7 +61,9 @@ def generate_tables(text):
         ticks = list(struct.pack("<II", *(int(w, 16) for w in packed.groups())))
     keys = sorted({value+offset for face, value in enumerate(ticks)
                    for offset in (range(-2, 3) if face >= 6 else (0,))})
-    if keys != [4,6,7,8,9,10,11,16,25,37,41]:
+    # The guard in Acts III through V can also be the starting room.
+    keys = sorted(set(keys).union(range(2, 7), range(8, 13), {29}))
+    if keys != [*range(2,13),16,25,29,37,41]:
         raise ValueError(f"Review the k domain and lookup index: {keys}")
 
     def pair(n):
@@ -76,7 +78,7 @@ def generate_tables(text):
             constants.append("    uint4(" + ",".join(str(i)+"u" for i in row) + ")")
     code = f"static const uint4 basis[{len(constants)}]={{\n" + ",\n".join(constants) + "\n};\n"
     # Use the same validated set to generate the direct lookup.
-    code += ("uint basisIndex(uint k){return k==4?0:k<=11?k-5:k==16?7:k==25?8:k==37?9:10;}\n")
+    code += ("uint basisIndex(uint k){return k<=12?k-2:k==16?11:k==25?12:k==29?13:k==37?14:15;}\n")
     return code, rows
 
 

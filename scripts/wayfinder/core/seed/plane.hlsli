@@ -15,13 +15,15 @@ uint2 next64(uint2 a){return wideAdd(fullProduct(a.x,marshMul),uint2(a.y,0));}
 
 uint2 negateWide(uint2 a){return uint2(0u-a.x,~a.y+uint(a.x==0));}
 
-// floor((signedSlope * inputWord + fraction) / 2^32).
-// The magnitude of each slope is strictly below 2^32. The shifted
-// quotient may require 33 signed bits, including the sign extension.
+// floor((signedSlope * inputWord + fraction) / 2^32). Guard ticks
+// 2, 5 and 12 also use slopes between one and two 32-bit words.
 uint2 projected(uint2 slope,uint inputWord,uint fraction){
     uint2 p=fullProduct(slope.x,inputWord);
-    uint q=p.y+uint(p.x+fraction<p.x)+slope.y*inputWord;
-    return uint2(q,slope.y & (0u-uint(q!=0)));
+    uint2 q=uint2(p.y+uint(p.x+fraction<p.x),0);
+    if(!slope.y)return q;
+    if(slope.y==1)return wideAdd(q,uint2(inputWord,0));
+    uint2 delta=negateWide(uint2(inputWord,0));
+    return wideAdd(q,slope.y==0xffffffffu?delta:wideAdd(delta,delta));
 }
 
 struct Plane {
