@@ -4,9 +4,11 @@
 
 Navigation and monster markers for Diablo II: Resurrected on Windows, HD graphics, Hell difficulty. Target game build 95039.
 
-## Download 3.1.0
+## Repository build · 3.1.0 · BIN
 
-Version 3.1.0 fixes missing navigation in Map, Head and Feet modes. All four modes now read navigation data in the UI pass.
+The 12 packages and editor in this checkout use BIN navigation and select a monster source according to the active lighting path. The filenames retain the previous version number. These builds have their own checksums and have not been published as a new release. The game UI draws both navigation and monster markers. Immunities can change during combat.
+
+The mod metadata sets only the mod name. If you previously used a shared save path, back up your saves first. Your character list may differ. The editor leaves all saves in place.
 
 Choose **one ZIP** by navigation mode and language. Each includes monster markers on the automap. The editor is optional.
 
