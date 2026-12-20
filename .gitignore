@@ -2,7 +2,15 @@ artifacts/
 __pycache__/
 *.pyc
 .venv/
+.ruff_cache/
 /developer/fonts/
 /developer/*.display.json
 /developer/*.zip
 /developer/report.json
+
+# Local profiles and loose exports saved beside D2RNavBuilder.exe
+/developer/D2RNav-Full.json
+/developer/D2RNav-Map.json
+/developer/D2RNav-Head.json
+/developer/D2RNav-Feet.json
+/developer/D2RNav/
