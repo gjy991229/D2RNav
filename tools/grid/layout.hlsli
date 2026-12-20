@@ -20,7 +20,9 @@ void publishLayout(uint viewID){
  if(viewID){
   bool mini=viewID==2;
   limit=min((mini?float2(.16,.155):float2(.24,.255))*size-16.,mini?float2(285,143):float2(428,253));
-  units=(mini?1.6:3.2)*float2(1.,.5);
+  // Units already halves the corner quad. Match the local .70 zoom in
+  // hud_modes.OPEN_MAP so nearby pins coincide with the same map point.
+  units=3.2*(mini?.70:1.)*float2(1.,.5);
   bounds=limit+23.;
  }
  Guide g=(Guide)0;
@@ -34,7 +36,8 @@ void publishLayout(uint viewID){
  uint n=0;
  if(stateWords[WF_STATUS-216]==(WF_VERSION|WF_GUIDING)&&g.area>=1&&g.area<=136)
   n=placeTargets(g,limit,units,viewID,.5*size,reserve);
- cells[start+81]=asuint(size.x);
+ // Word 422 holds the render height for the map's UV pitch check.
+ cells[start+81]=viewID==1?uint(round(rcp(max(cam[1].w,1.e-6)))):asuint(size.x);
  [loop]for(uint i=0;i<n;i++){
   uint4 a=lookup[viewID*16+i],b=lookup[viewID*16+i+8];
   uint pos=start+25+i*7;

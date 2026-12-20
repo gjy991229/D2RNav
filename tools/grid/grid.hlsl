@@ -7,9 +7,12 @@ groupshared uint stateWords[43];
 uint3 voxel(uint k){return uint3(k%32,k/1024,(k/32)%32);}
 float piece(uint word,uint k){return -float(1+((word>>(11*(k%3)))&2047))/2048.;}
 uint loadPart(uint k){return uint(round(-grid[voxel(k)].w*2048))-1;}
+uint readWord(uint k){return loadPart(k)|(loadPart(k+1)<<11)|(loadPart(k+2)<<22);}
+#ifndef NAV_ONLY
 namespace monster {
 #include "monster.hlsli"
 }
+#endif
 RWTexture3D<float4> a4:register(u4);
 RWTexture3D<float4> a5:register(u5);
 RWTexture3D<float4> a6:register(u6);
@@ -20,7 +23,6 @@ RWTexture3D<float4> a6:register(u6);
 }
 // Persistent solver history is independent of the short-lived UI frame stamp.
 static const uint replica=8064;
-uint readWord(uint k){return loadPart(k)|(loadPart(k+1)<<11)|(loadPart(k+2)<<22);}
 groupshared uint shadow[41],restoreMode;
 uint fingerprint(bool mirror){
  uint h=2166136261u;
@@ -72,20 +74,27 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
    lighting(p.x,p.y,p.z,piece(stateWords[j/3],j));
   }
  }
+#ifndef NAV_ONLY
  if(ok && !any(group)){
   if(!lane)monster::heroIndex=0xffffffff;
   GroupMemoryBarrierWithGroupSync();
   monster::solve(lane);
-  GroupMemoryBarrierWithGroupSync();
+  // Finish reading the prior UI packet before any lane overwrites it.
+  AllMemoryBarrierWithGroupSync();
   [loop]for(uint k=lane;k<base;k+=128){
    uint3 p=voxel(k);
    uint word=monster::heroIndex!=0xffffffff?monster::arena[2560+k/3]:0;
    lighting(p.x,p.y,p.z,piece(word,k));
   }
  }
+#endif
  uint3 v=group*uint3(8,1,8)+uint3(lane%8,0,lane/8);
  uint index=(v.y*32+v.z)*32+v.x;
- if(lane<64 && all(v<dim.xyz) && (!ok || (index>=base+129+CACHE_CELLS && (index<replica||index>=replica+123))))
+ bool nativeCell=index>=base+129+CACHE_CELLS && (index<replica||index>=replica+123);
+#ifdef NAV_ONLY
+ nativeCell=nativeCell||index<base;
+#endif
+ if(lane<64 && all(v<dim.xyz) && (!ok || nativeCell))
   lighting(v.x,v.y,v.z,12345.625);
 }
 

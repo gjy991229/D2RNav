@@ -196,7 +196,8 @@ def compile_ui(
 
     data, n = L.repack((hd / L.COMPOSE).read_bytes(), patch)
     assert n == 6
-    (folder / ("base.bin" if not cache else L.COMPOSE)).write_bytes(data)
+    if cache:
+        (folder / L.COMPOSE).write_bytes(data)
     (folder / ("linked.cso" if cache else "base.cso")).write_bytes(L.part(data, 1))
     print(mode, len(data))
 

@@ -1,7 +1,9 @@
 """Build a single Grid dispatch from the two pinned solvers."""
 
+import io
 import re
 import subprocess as sp
+import zipfile
 from pathlib import Path
 
 from scripts.wayfinder.core import build as nav
@@ -20,17 +22,12 @@ def write(name, data):
 
 
 def sources():
-    for name in (
-        sp.check_output(
-            ["git", "-C", mw, "ls-tree", "-r", "--name-only", "7514ad1", "src"]
-        )
-        .decode()
-        .splitlines()
-    ):
-        write(
-            Path(name).name,
-            sp.check_output(["git", "-C", mw, "show", "7514ad1:" + name]).decode(),
-        )
+    inputs = ("src/radius/map_grid.hlsl", "src/radius/find.hlsl",
+              "src/radius/pulse.hlsli", "src/palette.hlsli")
+    blob = sp.check_output(["git", "-C", mw, "archive", "--format=zip", "7514ad1", *inputs])
+    with zipfile.ZipFile(io.BytesIO(blob)) as z:
+        for name in inputs:
+            (out / Path(name).name).write_bytes(z.read(name))
     write("nav_targets.hlsli", nav.targets())
     core = nav.SOURCE
 
@@ -111,10 +108,39 @@ def sources():
         "pulseRadius(c.w)?64u+uint(c.w-128.625):sig",
         "(c.w>=323.625 && c.w<=514.625 && frac(c.w)==.625)?224u+uint(c.w-323.625):((c.w>=515.625 && c.w<=517.625 && frac(c.w)==.625)?84u+uint(c.w-515.625):sig)",
     )
+    # Prism's standalone path keeps a second copy of exact matches while
+    # reconciling two tables. The merged path can reuse that scratch for ages.
+    patches = (
+        ("|(exact?((mark&16383u)<<14):0x40000000u)", ""),
+        ("void solve(uint lane){", '#include "affix_history.hlsli"\nvoid solve(uint lane){'),
+        (
+            "#ifdef MAP_OVERLAY\n [loop]for(uint k=lane;k<896;",
+            """#ifdef MAP_OVERLAY
+ if(totalN<=1024u&&n<=2048u)restoreAffixes(lane,n,player);
+ GroupMemoryBarrierWithGroupSync();
+ [loop]for(uint k=lane;k<896;""",
+        ),
+        (
+            "RESULT(192+lane)=profiles[lane];",
+            """RESULT(192+lane)=profiles[lane];
+  saveAffix(lane,uv,profiles[lane],spans[lane],player);""",
+        ),
+        (
+            "RESULT(231)=env[49].z;",
+            """RESULT(231)=env[49].z;
+ uint2 historyPlayer=asuint(worldXZ(player));
+ RESULT(147)=historyMarker;
+ RESULT(148)=historyPlayer.x;RESULT(149)=historyPlayer.y;""",
+        ),
+    )
+    for old, new in patches:
+        if code.count(old) != 1:
+            raise ValueError("Unexpected Prism snapshot hook " + old)
+        code = code.replace(old, new)
     write("monster.hlsli", code.replace("center", "heroIndex"))
 
 
-def compile_grid(cache=True, radius=0.8):
+def compile_grid(cache=True, radius=0.8, nav_only=False):
     sources()
     dxc = sdk / "dxc.exe"
     args = [
@@ -131,6 +157,8 @@ def compile_grid(cache=True, radius=0.8):
         "-DNAV_DIRECT=1",
     ]
     args.append("-DCACHE_CELLS=" + str(738 if cache else 0))
+    if nav_only:
+        args.append("-DNAV_ONLY=1")
     if cache:
         from .graphics import RENDER, adaptive, labels, layout
 
@@ -168,7 +196,7 @@ def compile_grid(cache=True, radius=0.8):
     write("raw.ll", sp.check_output([dxc, "-dumpbin", out / "raw.dxil"]).decode())
 
 
-def link(radius=0.8, bottom=240, vertical=None):
+def link(radius=0.8, bottom=240, vertical=None, nav_only=False):
     mod = nav.extended_product((out / "raw.ll").read_text().replace("\n\n", "\n"))
     # Exclusive group branches, so the navigation table and monster hash never coexist.
     lookup = re.search(
@@ -177,11 +205,14 @@ def link(radius=0.8, bottom=240, vertical=None):
     arena = re.search(
         r'^(@"[^"]*\?arena[^"]*") = .*global \[5120 x i32\]', mod, re.MULTILINE
     )
-    mod = (
-        mod.replace(lookup[0], "")
-        .replace(lookup[1], arena[1])
-        .replace("[4608 x i32]", "[5120 x i32]")
-    )
+    if nav_only:
+        assert arena is None and lookup is not None
+    else:
+        mod = (
+            mod.replace(lookup[0], "")
+            .replace(lookup[1], arena[1])
+            .replace("[4608 x i32]", "[5120 x i32]")
+        )
     native = (out / "f.ll").read_text()
     body = native.split("define void @main() {")[1].split("\n}")[0]
 
@@ -236,7 +267,7 @@ def link(radius=0.8, bottom=240, vertical=None):
         key = "  %1 = xor i32 %nonce, 877733906\n  ret i32 %1"
         assert mod.count(key) == 1
         mod = mod.replace(key, "  ret i32 __NAVWATCH_OPTIONS__")
-        write("settings.ll", mod)
+        write("nav_only.ll" if nav_only else "settings.ll", mod)
         mod = mod.replace("__NAVWATCH_OPTIONS__", str(x | (y << 8) | (bottom << 16)))
     write("grid.ll", mod)
     sp.run(
@@ -247,10 +278,10 @@ def link(radius=0.8, bottom=240, vertical=None):
     print("Grid", (out / "grid.dxil").stat().st_size, "bytes")
 
 
-def build_grid(cache=True, radius=0.8, bottom=240, vertical=None):
-    compile_grid(cache, radius)
-    link(radius, bottom, vertical)
-    dest = out / ("cached.dxil" if cache else "direct.dxil")
+def build_grid(cache=True, radius=0.8, bottom=240, vertical=None, nav_only=False):
+    compile_grid(cache, radius, nav_only)
+    link(radius, bottom, vertical, nav_only)
+    dest = out / ("nav_only.dxil" if nav_only else "cached.dxil" if cache else "direct.dxil")
     dest.write_bytes((out / "grid.dxil").read_bytes())
 
 

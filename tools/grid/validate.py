@@ -1,13 +1,11 @@
-"""Validate all linked navigation pixel permutations and the modified billboard pairs."""
+"""Validate all linked navigation pixel permutations."""
 
-import re
 import struct
 
 from scripts.wayfinder.compat.pso import check
 
 from .build import hd, out
-from .package import L, hide
-from .prepare import release
+from .graphics import L
 
 
 def pipelines():
@@ -22,26 +20,7 @@ def pipelines():
             # T48 is supplied by the engine global table, outside the local material masks.
             ranges[1] |= 1 << 48
             jobs.append((vs, check.Shader(struct.pack("<5Q", *ranges), s.code)))
-    from .package import payload
-
-    key = "vs_popcorn_uber_billboard_v.bin"
-    raw = payload(release / "MonsterWatchMap.zip")["data/hd/shaders/" + key]
-    modified, n = L.repack(raw, hide)
-    assert n == 32
-    (out / key).write_bytes(modified)
-    vs = check.Package(out / key)
-    ps = check.Package(hd / L.BILL)
-    pairs = [
-        tuple(map(int, line.split()[:2]))
-        for line in (hd / "pipeline/graphics.txt").read_text().splitlines()
-        if re.match(r"^\d+ \d+ ", line)
-    ]
-    selected = set()
-    for p, v in pairs:
-        if v not in selected and L.part(raw, v) != vs[v].code:
-            jobs.append((vs[v], ps[p]))
-            selected.add(v)
-    print("compose", 24, "billboard", len(selected), flush=True)
+    print("compose", len(jobs), flush=True)
     for adapter in (0, 1):
         result = check.run(adapter, jobs, 1)
         errors = [(i, r) for i, r in enumerate(result) if r["hr"] != "0x00000000"]

@@ -50,6 +50,60 @@ def add(rows, row, field="*ID"):
     rows.append(row)
 
 
+def gate_models(files, selection):
+    """Keep each actor's tag, but share only models with identical stock bytes."""
+    index = "data/hd/character/monsters.json"
+    enemy = "data/hd/character/enemy/"
+    aliases = json.loads(files[index])
+    stock = json.loads(original("hd/character/monsters.json"))
+    shared = {v for k, v in aliases.items() if k not in selection}
+    actors = {actor: aliases[actor] for actor in selection}
+    sources = {}
+    for model in sorted(set(actors.values())):
+        key = enemy + model + ".json"
+        obj = json.loads(files[key])
+        (node,) = [n for n in obj["entities"] if n["name"] == "mw_signal"]
+        (path,) = [
+            c["filename"] for c in node["components"] if c["name"] == "mw_signal_vfx"
+        ]
+        obj["entities"].remove(node)
+        deps = obj["dependencies"]["particles"]
+        deps.remove({"path": path})
+        sources[model] = path, dump(obj)
+        if model not in shared:
+            del files[key]
+
+    # Ungated actors can still need a signal on the original model. In that
+    # case give all gated variants of that model one isolated definition.
+    originals = {}
+    isolated = {}
+    tags = {}
+    for actor, model in sorted(actors.items()):
+        base = stock[actor]
+        path, stripped = sources[model]
+        tags[actor] = int(re.search(r"live_(\d+)\.particles$", path)[1])
+        if base not in originals:
+            originals[base] = original(f"hd/character/enemy/{base}.json")
+        if stripped != originals[base]:
+            raise ValueError(f"Non-signal changes in {model} for {actor}")
+        if base in shared:
+            # Reuse an existing private alias when the source model has one.
+            base = isolated.setdefault(base, "nw_" + base if model in shared else model)
+            key = enemy + base + ".json"
+            if files.setdefault(key, stripped) != stripped:
+                raise ValueError(f"Conflicting gated model {base}")
+        aliases[actor] = base
+    files[index] = dump(aliases)
+
+    # Only remove specific signals detached above. Other models can use the
+    # same tag, even if they don't share the same model name.
+    refs = b"\n".join(v for k, v in files.items() if k.endswith((".json", ".txt"))).lower()
+    for path in {p for p, _ in sources.values()}:
+        if path.rsplit("/", 1)[-1].encode() not in refs:
+            del files[path]
+    return tags, aliases
+
+
 def gated_assets(files):
     pet = table(original("global/excel/monpet.txt"))
     supers = {
@@ -60,38 +114,8 @@ def gated_assets(files):
     selection = {supers.get(k, k) for k in bindings}
     assert len(bindings) == 171 and len(selection) == 151
     files.pop("data/hd/overlays/warlock/warlockdemontorso.json")
-    index = "data/hd/character/monsters.json"
-    aliases = json.loads(files[index])
-    shared = {v for k, v in aliases.items() if k not in selection}
-    tag_by_model = {}
-    for model in sorted({aliases[i] for i in selection}):
-        key = f"data/hd/character/enemy/{model}.json"
-        obj = json.loads(files[key])
-        (node,) = [n for n in obj["entities"] if n["name"] == "mw_signal"]
-        (path,) = [
-            c["filename"] for c in node["components"] if c["name"] == "mw_signal_vfx"
-        ]
-        tag_by_model[model] = int(re.search(r"live_(\d+)\.particles$", path)[1])
-        obj["entities"].remove(node)
-        deps = obj["dependencies"]["particles"]
-        deps[:] = [d for d in deps if d["path"] != path]
-        if model in shared:
-            key = f"data/hd/character/enemy/nw_{model}.json"
-            assert key not in files
-        files[key] = dump(obj)
-    tags = {i: tag_by_model[aliases[i]] for i in selection}
+    tags, aliases = gate_models(files, selection)
     assert len(set(tags.values())) == 33
-    for i in tags:
-        if aliases[i] in shared:
-            aliases[i] = "nw_" + aliases[i]
-    files[index] = dump(aliases)
-    # No original actor light on the selected aliases. Only the gated client
-    # missile can emit their live code. Other consumers keep their original mesh.
-    for actor, tag in tags.items():
-        assert (
-            b"mw_signal"
-            not in files["data/hd/character/enemy/" + aliases[actor] + ".json"]
-        )
     for actor in ["warbighead", "warputriddefiler", "wargoatman"]:
         assert b"mw_signal" not in files.get(
             "data/hd/character/enemy/" + aliases[actor] + ".json", b""
@@ -188,7 +212,7 @@ def gated_assets(files):
         "Client gate",
         len(bindings),
         len(tags),
-        len(tag_by_model),
+        len({aliases[i] for i in tags}),
         "models",
         len(set(tags.values())),
         "tags",

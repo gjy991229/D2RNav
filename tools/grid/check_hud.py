@@ -1,4 +1,4 @@
-"""Exercise the shipping HUD bytecode. Never supply T48 during final composition."""
+"""Exercise the archived Grid-only HUD bytecode. Never supply T48 during final composition."""
 
 import json
 import os
@@ -13,7 +13,9 @@ import numpy as np
 from scripts.wayfinder.compat.pso import check
 from tools.display import grid_link, navwatch
 from .build import out
-from .release import OUT
+
+# This replay binds a Grid-only capture. BIN packages use T44 for navigation.
+OUT = out.parent / "release-3.1.0"
 
 PREFIX = "D2RNav/D2RNav.mpq/"
 HUD = "data/hd/global/ui/panel/hud_02/navwatch_full"
@@ -48,6 +50,20 @@ def draw(work, adapter, shader, age=0, **kw):
 
 def changed(image):
     return (image[:, :, :3] != 20).any(2)
+
+
+def check_titles(code):
+    # Check the linked shader, including any immediate constants before the atlas.
+    _, declarations, ops = grid_link.parts(code)
+    data = next(op[2:] for op in declarations if grid_link.opcode(op) == 53)
+    rows = data[-3723 * 4 :]
+    starts = (16, 20, 22, 24, 28, 31, 35, 39, 41, 44, 46, 52, 56, 59, 63, 65,
+              69, 73, 77, 80, 83, 86)
+    for title, (first, end) in enumerate(zip(starts, starts[1:]), 1):
+        lane = (408 + title) * 4 + 2
+        assert rows[lane : lane + 2] == [first, end - first], title
+    # The old prefix calculation could use a packed actor as a bitfield width.
+    assert not any(3678752 in op and 479442 in op for op in ops)
 
 
 def check_motion(work, adapter, ui, units, side):
@@ -182,6 +198,7 @@ def main():
                         check.Shader(struct.pack("<5Q", *masks), ps.code),
                     )
                 )
+                check_titles(ps.code)
                 ui.write_bytes(ps.code)
                 if mode == "Map":
                     assert not any(

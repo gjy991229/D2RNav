@@ -44,6 +44,7 @@ def main():
 
     ratio = args.range_percent / 100
     side = ["center", "left", "right"].index(args.hidden_position)
+    build_grid(True, ratio, args.bottom_reserve, nav_only=True)
     for cache in [False, True]:
         build_grid(cache, ratio, args.bottom_reserve)
         for mode in ["Full", "Map"]:

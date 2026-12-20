@@ -128,6 +128,12 @@ def merge(native, overlay):
     return ver, d, ops
 
 
+# Stock 95039 UI sprite permutations that sample RGBA at t10 using TEXCOORD0.
+# The remaining variants draw solid, single-channel or two-texture content.
+# Cover both colour transforms without assuming which one the gamepad selects.
+SPRITE_VARIANTS = (1, 2, 4)
+
+
 def ui(original, code, art):
     v, decl, ops = parts(code)
     has_art = any(opcode(x) == 89 and x[2] == 7 for x in decl)
@@ -165,7 +171,7 @@ def ui(original, code, art):
     assert all(sentinel in op for op in ops[end:-1])
 
     def patch(raw, i):
-        if i != 1:
+        if i not in SPRITE_VARIANTS:
             return raw
         version, d, body = merge(raw, (v, decl, ops))
         return rebuild(raw, version, d, ops[:end] + body)

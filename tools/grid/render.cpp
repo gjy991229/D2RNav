@@ -6,6 +6,7 @@
 #include <fstream>
 #include <vector>
 #include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <string>
 using namespace Microsoft::WRL;
@@ -22,6 +23,10 @@ int main(int argc,char** argv){
  ComPtr<ID3D11Device> d;ComPtr<ID3D11DeviceContext> c;
  ck(D3D11CreateDevice(ad.Get(),D3D_DRIVER_TYPE_UNKNOWN,0,0,nullptr,0,D3D11_SDK_VERSION,&d,nullptr,&c));
  UINT w=1920,h=1080;
+ if(auto size=getenv("NAV_MAP_SIZE")){
+  if(!getenv("NAV_UNITS")||getenv("MAP_ICON")||sscanf_s(size,"%ux%u",&w,&h)!=2||
+     w<320||h<240||w>8192||h>8192)return 2;
+ }
  D3D11_TEXTURE2D_DESC t{w,h,1,1,DXGI_FORMAT_R8G8B8A8_UNORM,{1,0},D3D11_USAGE_DEFAULT,D3D11_BIND_RENDER_TARGET|D3D11_BIND_SHADER_RESOURCE};
  ComPtr<ID3D11Texture2D> rt,ui,read;
  ck(d->CreateTexture2D(&t,nullptr,&rt));
@@ -82,17 +87,25 @@ int main(int argc,char** argv){
   raster.ScissorEnable=TRUE;raster.DepthClipEnable=TRUE;
   ComPtr<ID3D11RasterizerState> state;ck(d->CreateRasterizerState(&raster,&state));
   c->RSSetState(state.Get());
-  LONG x=n==1?320:n==2?1600:960,y=n?180:540;
-  if(auto dx=getenv("NAV_OFFSET_X"))x+=atoi(dx);
-  if(auto dy=getenv("NAV_OFFSET_Y"))y+=atoi(dy);
+  double x=n==1?w/6.:n==2?w*5./6.:w*.5,y=n?h/6.:h*.5;
+  if(auto dx=getenv("NAV_OFFSET_X"))x+=atof(dx);
+  if(auto dy=getenv("NAV_OFFSET_Y"))y+=atof(dy);
   bool hdPitch=getenv("NAV_HD_PITCH")!=nullptr;
-  LONG rx=n?233:466,ry=n?156:312;
-  if(hdPitch){rx=rx*16/15;ry=ry*16/15;}
-  D3D11_RECT rect{x-rx,y-ry,x+rx,y+ry};
+  double pxPerUnit=(h/1080.)/((n?2.:1.)*(hdPitch?.9375:1.));
+  double ux=(low?996:1990)*(low?.9375:.46875);
+  double uy=desc.Height*(low?.9375:.46875);
+  double rx=.5*ux*pxPerUnit,ry=.5*uy*pxPerUnit;
+  if(getenv("NAV_SNAP")){
+   double left=round(x-rx),top=round(y-ry);
+   rx=(round(x+rx)-left)*.5;ry=(round(y+ry)-top)*.5;
+   x=left+rx;y=top+ry;
+  }
+  D3D11_RECT rect{LONG(x-rx),LONG(y-ry),LONG(x+rx),LONG(y+ry)};
   c->RSSetScissorRects(1,&rect);
   icon="void main(uint i:SV_VERTEXID,out float4 p:SV_POSITION,out float2 a:TEXCOORD0){"
        "float2 b=float2((i<<1)&2,i&2);p=float4(b*float2(2,-2)+float2(-1,1),0,1);"
-       "float2 px=(b*float2(1920,1080)-float2("+to_string(x)+","+to_string(y)+"))*"+to_string((n?2.:1.)*(hdPitch?.9375:1.))+";"
+       "float2 px=(b*float2("+to_string(w)+","+to_string(h)+")-float2("+to_string(x)+","+to_string(y)+"))/"
+       "float2("+to_string(2*rx/ux)+","+to_string(2*ry/uy)+");"
        "a=(px/"+(low?".9375+float2(497,332.5)":".46875+float2(994,665)")+")/float2("+to_string(desc.Width)+","+to_string(desc.Height)+");}";
   vs=icon.c_str();
  }

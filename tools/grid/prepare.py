@@ -10,6 +10,12 @@ from .build import hd, mw, out, root, sdk, sp, write
 
 work = out / "mw"
 release = work / "build/MapRelease"
+OBSOLETE = (
+    "data/hd/shaders/ps_popcorn_uber_billboard_p.bin",
+    "data/hd/shaders/vs_popcorn_uber_billboard_v.bin",
+    "data/hd/env/way_locator/particles/wayfinder.particles",
+    "data/hd/env/way_locator/textures/automap_payload_signature.texture",
+)
 
 
 def prepare():
@@ -19,10 +25,20 @@ def prepare():
     (work / "baseline").mkdir(exist_ok=True)
     shutil.copy2(mw / "baseline/MonsterWatchPrism.zip", work / "baseline")
     tools = work / "tools/radius"
+    # The pinned Map builder also compiles 288 billboard permutations for
+    # its old player overlay. Only run the map UI part in our staging copy.
+    gbuild = tools / "gbuild.py"
+    ui, billboard = gbuild.read_text().split("\nvariant = {}")
+    assert "build_map(mode, defines)" in ui and "L.BILL" in billboard
+    gbuild.write_text(ui)
     for file, old, new in [
         ("particles", "286.625", "321.625"),
         ("grid", "479.625", "519.625"),
         ("cbuild", "4.796250e+02", "5.196250e+02"),
+        ("package", "for k in [bill, grid,", "for k in [grid,"),
+        # Otherwise MonsterWatch falls back to the billboard from its baseline.
+        ("package", "for n in z.namelist()) | set(diff)",
+         f"for n in z.namelist()).difference({OBSOLETE!r}) | set(diff)"),
     ]:
         path = tools / (file + ".py")
         s = path.read_text()

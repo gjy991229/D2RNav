@@ -6,7 +6,8 @@ import subprocess
 
 from .build import out
 from .graphics import L, release
-from .source_gate import GATE, SKILLS, name, table
+from .prepare import OBSOLETE
+from .source_gate import GATE, SKILLS, dump, name, table
 
 
 def check_assets():
@@ -19,14 +20,51 @@ def check_assets():
 
     original = payload(release / "MonsterWatchMap.zip")
     old = json.loads(original["data/hd/character/monsters.json"])
+    from .hud import original as stock
+
+    assert all(not (base.parent / key).exists() for key in OBSOLETE)
+    players = list((base / "hd/character/player").glob("*.json"))
+    assert len(players) == 8
+    for path in players:
+        player = json.loads(path.read_bytes())
+        (root,) = [e for e in player["entities"] if e["name"] == "entity_root"]
+        lamp = root["components"].pop()
+        assert lamp["type"] == "PointLightDefinitionComponent"
+        assert lamp["name"] == "wayfinder_origin" and lamp["radius"] == 47.625
+        assert player == json.loads(stock("hd/character/player/" + path.name))
+
+    stock_actors = json.loads(stock("hd/character/monsters.json"))
+    assert actors.keys() == old.keys() == stock_actors.keys()
+    shared = {v for k, v in old.items() if k not in tags}
+    live = "hd/vfx/particles/env/monsterwatch_live/"
+    refs = {
+        c["filename"]
+        for path in (base / "hd/character/enemy").glob("*.json")
+        for e in json.loads(path.read_bytes())["entities"]
+        for c in e["components"]
+        if c.get("name") == "mw_signal_vfx"
+    }
+    assert refs == {"data/" + live + p.name for p in (base / live).glob("*.particles")}
+    assert len(refs) == 61
+    stock_models = {}
     for key, model in old.items():
         if key in tags:
-            assert (
-                b"mw_signal"
-                not in (
-                    base / "hd/character/enemy" / (actors[key] + ".json")
-                ).read_bytes()
-            )
+            src = json.loads(original[f"data/hd/character/enemy/{model}.json"])
+            (node,) = [e for e in src["entities"] if e["name"] == "mw_signal"]
+            (signal,) = [c["filename"] for c in node["components"] if "filename" in c]
+            assert signal.endswith(f"/live_{tags[key]:02d}.particles")
+            src["entities"].remove(node)
+            src["dependencies"]["particles"].remove({"path": signal})
+            native = stock_actors[key]
+            if native not in stock_models:
+                stock_models[native] = stock(f"hd/character/enemy/{native}.json")
+            path = base / f"hd/character/enemy/{actors[key]}.json"
+            assert actors[key] not in shared
+            if native in shared:
+                assert path.read_bytes() == stock_models[native]
+            else:
+                assert actors[key] == native and not path.exists()
+            assert dump(src) == stock_models[native]
         else:
             assert actors[key] == model
             path = "hd/character/enemy/" + model + ".json"

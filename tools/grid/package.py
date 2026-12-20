@@ -1,38 +1,27 @@
 import hashlib
+import io
 import json
-import struct
+import subprocess
 import zipfile
 
-from .build import out, root
+from scripts.wayfinder.mod_metadata import BUILD_BYTES, BUILD_FILE
+
+from .build import nav, out, root
 from .graphics import L, release
+from .hud import hud, original
+from .prepare import OBSOLETE
 
 
-def hide(native, i):
-    # Clip the signal quad in the existing VS. No replacement billboard PS needed.
-    if struct.pack("<f", -29312.0) not in native:
-        return native
-    v, d, ops = L.sp.parts(native)
-    marker = next(x for x in ops if L.fp(-29312.0) in x)
-    pos = next(x for x in ops if x[1:3] == [0x1020F2, 0])
-    j = ops.index(pos)
-    assert pos[0] == 0x5000036 and marker[3] == 0x10003A
-    assert ops[j - 7][0] & 2047 == 31 and ops[j - 1][0] & 2047 == 21
-    assert any(L.fp(908.0) in x for x in ops[j - 7 : j])
-    ops.remove(marker)
-    ops[j - 7 : j + 1] = [
-        [
-            0xC000037,
-            *pos[1:3],
-            *marker[3:5],
-            0x4002,
-            0,
-            0,
-            L.fp(2.0),
-            L.fp(1.0),
-            *pos[3:],
-        ]
-    ]
-    return L.sp.replace_code(native, v, d, ops)
+def player_lights(files):
+    # Restore stock dependencies, including any native effects that use the
+    # same textures as the carrier. Monster detection still needs the light.
+    players = [k for k in files if k.startswith("data/hd/character/player/")]
+    if len(players) != 8:
+        raise ValueError(f"Expected 8 player definitions, got {len(players)}")
+    for key in players:
+        files[key] = nav.player_marker(
+            files[key], key, original_bytes=original(key.removeprefix("data/"))
+        )
 
 
 def payload(path):
@@ -40,13 +29,23 @@ def payload(path):
         return {
             "/".join(n.split("/")[3:]): z.read(n)
             for n in z.namelist()
-            if not n.endswith("/")
+            if not n.endswith("/") and n.split("/", 3)[-1] not in OBSOLETE
         }
+
+
+def navigation_assets():
+    # The v2 package is no longer in the current release directory.
+    raw = subprocess.check_output(
+        ["git", "show", "eb88d12:packages/D2RNavEdge.zip"], cwd=root
+    )
+    n = payload(io.BytesIO(raw))
+    n.pop("data/hd/shaders/ps_transparent_resolve.bin")
+    return n
 
 
 def assemble():
     m = payload(release / "MonsterWatchMap.zip")
-    n = payload(root / "packages/D2RNavEdge.zip")
+    n = navigation_assets()
     sh = "data/hd/shaders/"
     grid = sh + "cs_light_grid_c.bin"
     assert {k for k in n.keys() & m.keys() if m[k] != n[k]} == {
@@ -54,12 +53,9 @@ def assemble():
         grid,
         sh + "cs_light_bin_c.bin",
     }
-    n.pop(sh + "ps_transparent_resolve.bin")
     n.update(m)
-    n.pop(sh + "ps_popcorn_uber_billboard_p.bin")
-    vs = sh + "vs_popcorn_uber_billboard_v.bin"
-    n[vs], count = L.repack(n[vs], hide)
-    assert count == 32
+    n[BUILD_FILE] = BUILD_BYTES
+    player_lights(n)
     for i in (0, 1, 2, 4):
         src = f'"radius":{148 + i}.625'.encode()
         hits = [k for k, v in m.items() if k.endswith(".json") and src in v]
@@ -72,7 +68,6 @@ def assemble():
     source = n[grid]
     stats = {}
     common = n
-    from .hud import hud
 
     hud()
     for mode in ("Full", "Map", "Head", "Feet"):
@@ -95,7 +90,7 @@ def assemble():
                 ).read_bytes()
         else:
             n[sh + L.COMPOSE] = (out / mode / L.COMPOSE).read_bytes()
-        n["modinfo.json"] = json.dumps({"name": name, "savepath": "../"}).encode()
+        n["modinfo.json"] = json.dumps({"name": name}).encode()
         # D2R expects the .mpq suffix even for an unpacked mod directory.
         folder = out / "load/mods" / name / (name + ".mpq")
         if folder.exists():

@@ -1,16 +1,13 @@
-# D2RNav 双求解组构建与回放
+# Grid 历史基准与离线回放
 
-基于 D2RNav 2.2.1（eb88d12）与 MonsterWatchPrism 7514ad1。编辑器统一导出 D2RNav，启动参数为 `-mod D2RNav -txt`，详见[编辑器说明](../../developer/README.md)。下列 NavWatch 名称仅供本地回放基准使用。
+本目录保留了基于 D2RNav 2.2.1 和 MonsterWatchPrism 7514ad1 的回放工具。当前 [BIN 构建与验证](../../docs/project.md) 使用本目录的 `bundle`、`release` 和 `check_builder` 三个入口。运行 `python -m tools.grid` 只重建旧 Grid 基准。
 
-## 3.1.0 发行路径
+## 旧版检查的适用范围
 
-发行版由 tools/display/navwatch.py 调用 hud_modes.py 生成。Full、Head 和 Feet 在 HUDPanelHD 的 ImageWidget 上绘制。Map 在玩家图标所在的 Units 第 0 帧读取同一份 T48，字体放在图标帧的透明区域。正文所述 Load 基准和成品包使用的绘制阶段有区别。
-
-Map 的导航入口仅在原生 Units 第 0 帧执行。游戏关闭地图时不会绘制该帧。Map 包不附加 HUDPanelHD、全屏字体精灵或 ps_compose_p.bin，不向屏幕写入数据条。旧配置中的 followMap 和 hiddenPosition 字段在读取时丢弃。
-
-Map 通过屏幕像素位置和 UV 导数还原玩家图标原点。在中央与左右角的默认位置附近，导航按稳定的屏幕参考点绘制，超出小范围后逐渐恢复原有坐标以跟随平移。目标偏移量保留亚像素精度。玩家和怪物标记仍使用原生图标坐标。
-
-运行 `python -m tools.grid.check_hud` 可对发行 ZIP 执行双显卡回放。验证 Map 包不含额外绘制入口，回放中央与左右地图、标准与低配图集，固定导航输入后对三种位置注入 2 像素抖动和 24 像素平移，并与原版着色器比对非地图纹理输出。离线回放使用 1080p 模拟顶点，无法覆盖实际游戏的菜单、平移、UI 缩放和 DLSS。
+- `check_affixes` 和 `check_projection` 分别验证旧 Grid 的词缀短时补偿和地面投影。
+- `check_hud`、`check_map_motion`、`check_monster_motion` 使用本地 `artifacts/release-3.1.0` 的历史包与 T48 录制。可分别用 `--zip` 和 `--base` 指定后两项的旧包。输入中没有 T44，不能据此判断新版 BIN 导航是否可见。
+- `check_hud_layers` 可以对新版目录核验键鼠与手柄的 HUD 布局。着色器回放仅适用于历史 Grid 版本。
+- [防抖原理](../../docs/automap-stability.md)和[词缀闪烁复盘](../../docs/monster-affix-flicker.md)记录了测试方法。
 
 ## 3.0 开发期本地基准
 
@@ -41,7 +38,9 @@ Source 不再加载自定义 warlockdemontorso 叠加光源，删除了绑定灯
 
 阵营编号参考 [D2MOO Units.h](https://github.com/ThePhrozenKeep/D2MOO/blob/master/source/D2Common/include/Units/Units.h)。这不是当前游戏客户端执行结果。没有实测角色绑定后 stat 172 是否及时为 2，以及暂停更新、冻结、复活和拥挤场景下的定位灯连续性。旧定位粒子与新短周期客户端灯时序不同。错误状态、额外投射物和客户端随机序列变化都需实机检查。测试时对照绑定前后的同类普通怪和精英，检查移动、重叠、解除绑定和跨区。
 
-`python -m tools.grid.pet_check` 校验已打包的技能、资源和未改动的怪物行，用主表构造敌方灯并注入旧位置干扰信号，核对 GPU 记录。该测试不执行游戏技能公式。
+构建先记录每个可绑定怪物的定位编码，再从模型中剥离常驻信号。剥离结果必须与该怪物在原版 CASC 中的模型逐字节相同。原路径可用时恢复原版映射。若其他怪物仍通过该路径发出常驻信号，则为可绑定怪物保留隔离副本。95039 基线下共需 6 份隔离副本。只清理已剥离且没有其他引用的信号，保留 61 份仍在用的 `live_XX.particles`。
+
+`python -m tools.grid.pet_check` 校验八职业原生依赖、模型映射、粒子引用、已打包的技能和未改动的怪物行，用主表构造敌方灯并注入旧位置干扰信号，核对 GPU 记录。该测试不执行游戏技能公式。
 
 ## 构建与复现
 
@@ -71,3 +70,9 @@ python -m tools.grid.check_builder
 - 计时覆盖计算与最终合成的独立阶段。七目标样本使用 1920×1080 纯色 UI 或合成图标。每个绘制场景预热 3 次，随后取 12 次的中位数。没有包含原生地图怪物 UI、全部游戏流程、显存峰值或 DLSS。
 - FullLoad 的 HUD 额外用两张显卡加载最终 UI 字节码和标准、低配两种精灵，模拟 UI 顶点并回放七目标，检查过期帧透明。游戏内 HUD 是否被裁剪和实际资源的跨帧保留均未验证。
 - 离线回放和构建产物分开。计时脚本中的 Full 合成版本仅为旧路径对照，FullLoad 实际交付不覆盖 ps_compose_p.bin。
+
+## 投影、词缀回放和按需导出
+
+- 导航统一把相机视线和传送点定位灯投回 DS1 平面，保留地图原有逻辑坐标。中央和角落地图共用每子格 3.2 个 Units 局部单位的投影。角落标签在布局和绘制两侧配对应用 0.70 倍缩放。运行 `python -m tools.grid.check_projection` 检查第 52、74、103 和 109 区的相机高度变化、视口内落点及三种视图。回放使用合成相机和定位信号。
+- `python -m tools.grid.check_affixes` 逐帧检查活体位置、同类重叠、死亡、位移、光环和免疫变化、32 个精英槽以及前表与尾表。完整新数据立即生效。只对当前帧仍有活体和精英证据、同类型位置唯一且历史校验通过的记录补缺。少一路最多补 8 帧，两路都缺时最多补 3 帧，光环名称最多补 8 帧。超过 3 帧的帧号跳变直接放弃历史。地图着色器没有可靠的怪物实例 ID，极近距离同类替换仍需实机验证。
+- 编辑器的全显、词缀和王冠对应 Prism、Pulse 和 Crown，可进一步筛选名称、词缀、光环、免疫与精英标记。关闭怪物或关闭所有可见项目时，采用 eb88d12 的导航资源清单与导航分箱程序，并编译排除了怪物求解的网格。Map 的字体和状态提示仍需 Units 图集。构建机需保留 eb88d12 的 Git 对象，独立 EXE 不依赖 Git。
