@@ -1,4 +1,5 @@
 #include "common.hlsli"
+#include "../camera.hlsli"
 groupshared uint cells[1024];
 uint3 voxel(uint k){return uint3(k%32,k/1024,(k/32)%32);}
 float piece(uint word,uint k){return -float(1u+((word>>(11u*(k%3u)))&2047u))/2048.f;}

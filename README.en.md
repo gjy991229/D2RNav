@@ -6,7 +6,7 @@ Navigation and monster markers for Diablo II: Resurrected on Windows, HD graphic
 
 ## Repository build · 3.1.0 · BIN
 
-The 12 packages and editor in this checkout use BIN navigation and select a monster source according to the active lighting path. The filenames retain the previous version number. These builds have their own checksums and have not been published as a new release. The game UI draws both navigation and monster markers. Immunities can change during combat.
+The 12 packages and editor in this checkout use camera positioning and recover map seeds in all five acts. They preserve the original player definitions and select a monster source according to the active lighting path. The filenames retain the previous version number. These builds have their own checksums and have not been published as a new release. The game UI draws both navigation and monster markers. Immunities can change during combat.
 
 The mod metadata sets only the mod name. If you previously used a shared save path, back up your saves first. Your character list may differ. The editor leaves all saves in place.
 

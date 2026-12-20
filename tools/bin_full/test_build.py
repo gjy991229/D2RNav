@@ -27,8 +27,11 @@ class FullDataTests(unittest.TestCase):
     def test_full_manifest(self):
         extra = {resources.SHADERS + name for name in build.SHADERS} | {"modinfo.json"}
         manifest = resources.read_json("manifest.json")
-        self.assertEqual(len(manifest), 188)
+        self.assertEqual(len(manifest), 180)
         self.assertEqual(self.paths, manifest.keys() - extra)
+        self.assertFalse(any(k.startswith("data/hd/character/player/") for k in self.paths))
+        with zipfile.ZipFile(build.BASE) as base:
+            self.assertFalse(any("/character/player/" in k for k in base.namelist()))
         self.assertEqual(len(self.excel), 12)
         self.assertFalse(any("nwroot" in name for name in self.paths))
 

@@ -21,22 +21,19 @@ REPORT = renderer.ASSETS / "validation.json"
 def check_files(folder, settings, reference):
     s = renderer.effective(renderer.settings(settings))
     files = {p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()}
+    players = [p for p in files if p.lower().startswith("data/hd/character/player/")]
+    assert not players, players
     assert files <= reference.keys(), files - reference.keys()
     assert (folder / renderer.BUILD_FILE).read_bytes() == renderer.BUILD_BYTES
     assert json.loads((folder / "modinfo.json").read_bytes()) == {"name": "D2RNav"}
     assert {renderer.BIN, renderer.GRID, renderer.GA, renderer.UI} <= files
-    players = list((folder / "data/hd/character/player").glob("*.json"))
-    assert len(players) == 8
-    for player in players:
-        raw = player.read_bytes()
-        assert b"way_locator" not in raw and b"entity_wayfinder" not in raw
-        assert raw.count(b"wayfinder_origin") == 1
     if s["monsters"]:
         expected = reference.keys()
         if s["mode"] == "Map":
             expected = {p for p in expected if "navwatch_full" not in p
                         and not p.startswith("data/global/ui/layouts/")}
         assert files == expected, files ^ expected
+        assert len(files) == (175 if s["mode"] == "Map" else 180)
     else:
         assert not any((folder / key).exists() for key in (
             "data/hd/missiles", "data/global/excel",
@@ -53,6 +50,7 @@ def check_files(folder, settings, reference):
         for key, expected in reference.items():
             if key not in ("modinfo.json", renderer.UI) and not key.endswith(".sprite"):
                 assert hashlib.sha256((folder / key).read_bytes()).hexdigest() == expected, key
+    return {"files": len(files), "playerFiles": len(players)}
 
 
 def verify(seed=None, *, exe=EXE, packages=OUT, out=REPORT):
@@ -151,8 +149,8 @@ def verify(seed=None, *, exe=EXE, packages=OUT, out=REPORT):
                 _, expected = renderer.export(settings, dest / "local")
             if actual != expected:
                 raise RuntimeError(f"{name}: {actual} != {expected}")
-            check_files(folder, settings, reference)
             results["checks"][name] = {
+                **check_files(folder, settings, reference),
                 "profile": settings,
                 "exe": actual,
                 "local": expected,

@@ -1,8 +1,10 @@
 {
   "checks": {
     "Crown": {
-      "exe": "bfe73bc9d9ac7afe3856b94d213116f716840fb5dfa9e72c7fe3dd7e100dae3f",
-      "local": "bfe73bc9d9ac7afe3856b94d213116f716840fb5dfa9e72c7fe3dd7e100dae3f",
+      "exe": "438027ec5a8fed49a5b18467f4da1583c5d5b1c9b698c32e7a2eafcd99b1a76f",
+      "files": 175,
+      "local": "438027ec5a8fed49a5b18467f4da1583c5d5b1c9b698c32e7a2eafcd99b1a76f",
+      "playerFiles": 0,
       "profile": {
         "affixMask": 63,
         "affixes": false,
@@ -25,109 +27,137 @@
       }
     },
     "D2RNav-3.1.0-enUS-Feet.zip": {
-      "exe": "e97f24031b0d2c03e710ae131c69dc4a0eaa764eda3fd5c7452b5c0d2299c939",
-      "local": "e97f24031b0d2c03e710ae131c69dc4a0eaa764eda3fd5c7452b5c0d2299c939",
+      "exe": "e4ed6d0f0b6e3e455033e38b61a898d19120748e7f4315c7c897b957f892b3e5",
+      "files": 180,
+      "local": "e4ed6d0f0b6e3e455033e38b61a898d19120748e7f4315c7c897b957f892b3e5",
+      "playerFiles": 0,
       "profile": {
         "language": "enUS",
         "mode": "Feet"
       }
     },
     "D2RNav-3.1.0-enUS-Full.zip": {
-      "exe": "d428801ac7e74655a7a2e7415703bda19ced915a7bb187913ffabd4610deb896",
-      "local": "d428801ac7e74655a7a2e7415703bda19ced915a7bb187913ffabd4610deb896",
+      "exe": "b1480845da19778818c21e2cba7ada83d31bd6a5b7ba1aac6f6b34c805e43bf9",
+      "files": 180,
+      "local": "b1480845da19778818c21e2cba7ada83d31bd6a5b7ba1aac6f6b34c805e43bf9",
+      "playerFiles": 0,
       "profile": {
         "language": "enUS",
         "mode": "Full"
       }
     },
     "D2RNav-3.1.0-enUS-Head.zip": {
-      "exe": "eea198fca00fff0daf05c63bb7e1585ccee6dd495ee1c1aed656113c333ae841",
-      "local": "eea198fca00fff0daf05c63bb7e1585ccee6dd495ee1c1aed656113c333ae841",
+      "exe": "3c2358f8d637269913703687eb1d1b2044068a66ffb40a5366b115aa61113654",
+      "files": 180,
+      "local": "3c2358f8d637269913703687eb1d1b2044068a66ffb40a5366b115aa61113654",
+      "playerFiles": 0,
       "profile": {
         "language": "enUS",
         "mode": "Head"
       }
     },
     "D2RNav-3.1.0-enUS-Map.zip": {
-      "exe": "0f6fe7d0f9bc25898cd724a60c40257047dba15037ac5c166f5e5dac27a21930",
-      "local": "0f6fe7d0f9bc25898cd724a60c40257047dba15037ac5c166f5e5dac27a21930",
+      "exe": "c9d89318323aaea6554f7e347ccb88d5a5901922d4dd2f3b2a8c4a1c3848a9e9",
+      "files": 175,
+      "local": "c9d89318323aaea6554f7e347ccb88d5a5901922d4dd2f3b2a8c4a1c3848a9e9",
+      "playerFiles": 0,
       "profile": {
         "language": "enUS",
         "mode": "Map"
       }
     },
     "D2RNav-3.1.0-koKR-Feet.zip": {
-      "exe": "ee420ebdc92b315931f54b063a90b8069d4522d9c4da62c6f0c32f36acf102a9",
-      "local": "ee420ebdc92b315931f54b063a90b8069d4522d9c4da62c6f0c32f36acf102a9",
+      "exe": "263ec548560c4a8421066bf7dda29abbcdcde5ffa996df9e1807493936d55a24",
+      "files": 180,
+      "local": "263ec548560c4a8421066bf7dda29abbcdcde5ffa996df9e1807493936d55a24",
+      "playerFiles": 0,
       "profile": {
         "language": "koKR",
         "mode": "Feet"
       }
     },
     "D2RNav-3.1.0-koKR-Full.zip": {
-      "exe": "38bb838d8a66baca0a198f8f7f89107dc06902db0edb99b04bf6877f6a838354",
-      "local": "38bb838d8a66baca0a198f8f7f89107dc06902db0edb99b04bf6877f6a838354",
+      "exe": "7060d588ad3064a3e3b4490b41fde0909c6c1c9aec95b7f6d5d76a7f62126a7c",
+      "files": 180,
+      "local": "7060d588ad3064a3e3b4490b41fde0909c6c1c9aec95b7f6d5d76a7f62126a7c",
+      "playerFiles": 0,
       "profile": {
         "language": "koKR",
         "mode": "Full"
       }
     },
     "D2RNav-3.1.0-koKR-Head.zip": {
-      "exe": "ff1d8822115c49ae083ff51d4e8e8d8972d873166d70e6857af38e630c5a9c03",
-      "local": "ff1d8822115c49ae083ff51d4e8e8d8972d873166d70e6857af38e630c5a9c03",
+      "exe": "eb7bcfd1e44eb892134df8d99d94159feddb6970be466548b025feb18339fde5",
+      "files": 180,
+      "local": "eb7bcfd1e44eb892134df8d99d94159feddb6970be466548b025feb18339fde5",
+      "playerFiles": 0,
       "profile": {
         "language": "koKR",
         "mode": "Head"
       }
     },
     "D2RNav-3.1.0-koKR-Map.zip": {
-      "exe": "7bff861a801937f29665a8d9d33565b3f05cb3612ecd17e909557f43bb6abd3b",
-      "local": "7bff861a801937f29665a8d9d33565b3f05cb3612ecd17e909557f43bb6abd3b",
+      "exe": "5c2e7a3db54d62200c422dfed557c7639028b167ad4b3a53bc37594974437e9f",
+      "files": 175,
+      "local": "5c2e7a3db54d62200c422dfed557c7639028b167ad4b3a53bc37594974437e9f",
+      "playerFiles": 0,
       "profile": {
         "language": "koKR",
         "mode": "Map"
       }
     },
     "D2RNav-3.1.0-zhCN-Feet.zip": {
-      "exe": "ea674589a07ca35f81f0ab63c6c7ea3edca243048f35b6fd8fe45285a98976ea",
-      "local": "ea674589a07ca35f81f0ab63c6c7ea3edca243048f35b6fd8fe45285a98976ea",
+      "exe": "ba54ed4bfce1ae4ac86301d7214a4b01db08f591ab83d327b9849c3d46461392",
+      "files": 180,
+      "local": "ba54ed4bfce1ae4ac86301d7214a4b01db08f591ab83d327b9849c3d46461392",
+      "playerFiles": 0,
       "profile": {
         "language": "zhCN",
         "mode": "Feet"
       }
     },
     "D2RNav-3.1.0-zhCN-Full.zip": {
-      "exe": "da1134a9b47cc851ec80e2b620ce23ba64961a577256390de43d9563f36290d3",
-      "local": "da1134a9b47cc851ec80e2b620ce23ba64961a577256390de43d9563f36290d3",
+      "exe": "cf9056776d6e2d167705a4612e6a2975082d154ff12857ea5047ed68f45e3c8b",
+      "files": 180,
+      "local": "cf9056776d6e2d167705a4612e6a2975082d154ff12857ea5047ed68f45e3c8b",
+      "playerFiles": 0,
       "profile": {
         "language": "zhCN",
         "mode": "Full"
       }
     },
     "D2RNav-3.1.0-zhCN-Head.zip": {
-      "exe": "ace6b67c47ec450efa51544fc42be52b899c6334190b20a4283a85be86cfb4a1",
-      "local": "ace6b67c47ec450efa51544fc42be52b899c6334190b20a4283a85be86cfb4a1",
+      "exe": "9865ea1493b7f5740ab74423e4b13496a86b45eb49a86f5530c297bcbd122bb5",
+      "files": 180,
+      "local": "9865ea1493b7f5740ab74423e4b13496a86b45eb49a86f5530c297bcbd122bb5",
+      "playerFiles": 0,
       "profile": {
         "language": "zhCN",
         "mode": "Head"
       }
     },
     "D2RNav-3.1.0-zhCN-Map.zip": {
-      "exe": "06e848309a3cb15379c3655128a967ec640e471d438749b0d9d33c027a75fcc9",
-      "local": "06e848309a3cb15379c3655128a967ec640e471d438749b0d9d33c027a75fcc9",
+      "exe": "b5424c8b176755790c35b8abf872260789f945721fd64d157f69a6fa7cf4dded",
+      "files": 175,
+      "local": "b5424c8b176755790c35b8abf872260789f945721fd64d157f69a6fa7cf4dded",
+      "playerFiles": 0,
       "profile": {
         "language": "zhCN",
         "mode": "Map"
       }
     },
     "Full": {
-      "exe": "da1134a9b47cc851ec80e2b620ce23ba64961a577256390de43d9563f36290d3",
-      "local": "da1134a9b47cc851ec80e2b620ce23ba64961a577256390de43d9563f36290d3",
+      "exe": "cf9056776d6e2d167705a4612e6a2975082d154ff12857ea5047ed68f45e3c8b",
+      "files": 180,
+      "local": "cf9056776d6e2d167705a4612e6a2975082d154ff12857ea5047ed68f45e3c8b",
+      "playerFiles": 0,
       "profile": {}
     },
     "Pulse": {
-      "exe": "c320a75440d3c08286c92cc89ad64e92369e23cd58a22bcf3bac84da542a9b15",
-      "local": "c320a75440d3c08286c92cc89ad64e92369e23cd58a22bcf3bac84da542a9b15",
+      "exe": "7adafbdf60e774c3c09658ef19f9e7dee66269c2728bc6e2bf8771d637d53ddb",
+      "files": 175,
+      "local": "7adafbdf60e774c3c09658ef19f9e7dee66269c2728bc6e2bf8771d637d53ddb",
+      "playerFiles": 0,
       "profile": {
         "affixMask": 63,
         "affixes": true,
@@ -150,8 +180,10 @@
       }
     },
     "custom-Feet": {
-      "exe": "c563fdf0267da2c5c4ca20b386acabed4f7426c6d922c82f71de3c7f3b95b972",
-      "local": "c563fdf0267da2c5c4ca20b386acabed4f7426c6d922c82f71de3c7f3b95b972",
+      "exe": "28939ffe41d1a32c190969c911a36e9e96713ac566cd8a10825e6bcca4fd9b1e",
+      "files": 180,
+      "local": "28939ffe41d1a32c190969c911a36e9e96713ac566cd8a10825e6bcca4fd9b1e",
+      "playerFiles": 0,
       "profile": {
         "affixMask": 14,
         "affixes": true,
@@ -202,8 +234,10 @@
       }
     },
     "custom-Full": {
-      "exe": "ca888b73d3dbb2f9b671c036fd217b9237066c9c8958bb3135bf2bcebd34c845",
-      "local": "ca888b73d3dbb2f9b671c036fd217b9237066c9c8958bb3135bf2bcebd34c845",
+      "exe": "ab01d0b23f0cfb45335d946abba46e6bf4333c8d1bf64c9b16370a57a98863f1",
+      "files": 180,
+      "local": "ab01d0b23f0cfb45335d946abba46e6bf4333c8d1bf64c9b16370a57a98863f1",
+      "playerFiles": 0,
       "profile": {
         "affixMask": 53,
         "affixes": false,
@@ -254,8 +288,10 @@
       }
     },
     "custom-Head": {
-      "exe": "bc30defa53358b72b6d11cf81973df2d8155f28434dcacede0d50438165cd50b",
-      "local": "bc30defa53358b72b6d11cf81973df2d8155f28434dcacede0d50438165cd50b",
+      "exe": "3fb1778c41490d80ad94940c175215bc80b9a13580f35d2ce6e36aee5ad44710",
+      "files": 180,
+      "local": "3fb1778c41490d80ad94940c175215bc80b9a13580f35d2ce6e36aee5ad44710",
+      "playerFiles": 0,
       "profile": {
         "affixMask": 56,
         "affixes": true,
@@ -306,8 +342,10 @@
       }
     },
     "custom-Map": {
-      "exe": "5725fa6ce7d61dc85fb60b03e634d81fdfb2733e08f8774686955fdd2ec39ff2",
-      "local": "5725fa6ce7d61dc85fb60b03e634d81fdfb2733e08f8774686955fdd2ec39ff2",
+      "exe": "752d54c44e379ee849b5d98568682f94ca602dff95f55bbae9f03f7e24ebebbd",
+      "files": 175,
+      "local": "752d54c44e379ee849b5d98568682f94ca602dff95f55bbae9f03f7e24ebebbd",
+      "playerFiles": 0,
       "profile": {
         "affixMask": 49,
         "affixes": false,
@@ -358,8 +396,10 @@
       }
     },
     "custom-navigation": {
-      "exe": "3e2c349c95fdc920d06661f469ee8eac3f6631d7522f654af30ef6307791da4d",
-      "local": "3e2c349c95fdc920d06661f469ee8eac3f6631d7522f654af30ef6307791da4d",
+      "exe": "d507ef6227f41ef26107bf0cbd2f02dbdb94a9d091bbe1f62c90b1b409f46414",
+      "files": 135,
+      "local": "d507ef6227f41ef26107bf0cbd2f02dbdb94a9d091bbe1f62c90b1b409f46414",
+      "playerFiles": 0,
       "profile": {
         "bottom": 168,
         "diagnostics": false,
@@ -369,8 +409,10 @@
       }
     },
     "filtered": {
-      "exe": "285455c9e1616339593fd7f8fba612c66cac9f2226f8ea99bb34ef8c9a5dcb16",
-      "local": "285455c9e1616339593fd7f8fba612c66cac9f2226f8ea99bb34ef8c9a5dcb16",
+      "exe": "57fa35e20455c645261b4263f96f38e6fefa999d024d437221956bea24bcb30d",
+      "files": 180,
+      "local": "57fa35e20455c645261b4263f96f38e6fefa999d024d437221956bea24bcb30d",
+      "playerFiles": 0,
       "profile": {
         "affixMask": 17,
         "auraMask": 2,
@@ -380,8 +422,10 @@
       }
     },
     "legacy-map": {
-      "exe": "06e848309a3cb15379c3655128a967ec640e471d438749b0d9d33c027a75fcc9",
-      "local": "06e848309a3cb15379c3655128a967ec640e471d438749b0d9d33c027a75fcc9",
+      "exe": "b5424c8b176755790c35b8abf872260789f945721fd64d157f69a6fa7cf4dded",
+      "files": 175,
+      "local": "b5424c8b176755790c35b8abf872260789f945721fd64d157f69a6fa7cf4dded",
+      "playerFiles": 0,
       "profile": {
         "followMap": false,
         "hiddenPosition": "left",
@@ -389,38 +433,46 @@
       }
     },
     "no-monsters-Feet": {
-      "exe": "e94030bd45e00961d5362524ffa6468ecbd3e35a0b2462da99b66ec1fccdaffb",
-      "local": "e94030bd45e00961d5362524ffa6468ecbd3e35a0b2462da99b66ec1fccdaffb",
+      "exe": "34859e9409d1d4e1623d5f91a1adaaf98f290547266f52ebf3c4d13f21fb6677",
+      "files": 137,
+      "local": "34859e9409d1d4e1623d5f91a1adaaf98f290547266f52ebf3c4d13f21fb6677",
+      "playerFiles": 0,
       "profile": {
         "mode": "Feet",
         "monsters": false
       }
     },
     "no-monsters-Full": {
-      "exe": "d1e714d116504002724c1102552c4434edcec9dca6ca461c5537d3a384aa06e2",
-      "local": "d1e714d116504002724c1102552c4434edcec9dca6ca461c5537d3a384aa06e2",
+      "exe": "aada9069eaf89fd0ee7132dec17578d497b9e2cce2dbf0e371d6c8f639429c96",
+      "files": 137,
+      "local": "aada9069eaf89fd0ee7132dec17578d497b9e2cce2dbf0e371d6c8f639429c96",
+      "playerFiles": 0,
       "profile": {
         "mode": "Full",
         "monsters": false
       }
     },
     "no-monsters-Head": {
-      "exe": "a2f529fe3a5f7918e1e246afa34b1d57dfa68d57883860a8fe1d3af2f23bfcf6",
-      "local": "a2f529fe3a5f7918e1e246afa34b1d57dfa68d57883860a8fe1d3af2f23bfcf6",
+      "exe": "b7f84f37d99ca2d167d7fb207ef6d607c394494a644604341f435e777b01f6ef",
+      "files": 137,
+      "local": "b7f84f37d99ca2d167d7fb207ef6d607c394494a644604341f435e777b01f6ef",
+      "playerFiles": 0,
       "profile": {
         "mode": "Head",
         "monsters": false
       }
     },
     "no-monsters-Map": {
-      "exe": "be75d26b7e93aec50c0b860e7d3eedc57eeeb394f81e7e16cd94670ebda383df",
-      "local": "be75d26b7e93aec50c0b860e7d3eedc57eeeb394f81e7e16cd94670ebda383df",
+      "exe": "28804f930129540b53373024e307115e522a55aba1394fa36663b7080c464b30",
+      "files": 132,
+      "local": "28804f930129540b53373024e307115e522a55aba1394fa36663b7080c464b30",
+      "playerFiles": 0,
       "profile": {
         "mode": "Map",
         "monsters": false
       }
     }
   },
-  "exe": "6f7f2cd97a578731b88439ec4f94207e23dfe3fa2085eeab48f4cdca9b83267a",
+  "exe": "baf038770d9de6048bedabfd2f979efb382f8a548a3c28b097c414738349990e",
   "seed": 95039
 }

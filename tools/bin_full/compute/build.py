@@ -21,8 +21,8 @@ NATIVE = {
     "grid": "d7b96173f730a6ff947e552c434fd7bfe4316f2972d2132a97b11624cc241847",
 }
 FILTERS = {
-    "bin": ("filter.ll", "027cea2f3f92e68eb6feb7b441393f2c023dd0a2d26b8bfa1b1d7544bb44fea5"),
-    "grid": ("f.ll", "465adf108ba1db659c06821de6d8da4333f099d7168110282c1573c4094b150c"),
+    "bin": ("filter.ll", "e81ca585d55f5c68e2aa15dfa17c4ad10040f396ce5276097cda14cfb2c69047"),
+    "grid": ("f.ll", "b291c777483aa8194f9aa804052c071516e5e7c749c940abe6d45a7265f7b67d"),
 }
 BINDINGS = {"bin": (3, 0x120, 0, 0, 0x1008), "grid": (0xF0, 0x100, 0, 0, 0x40C)}
 LIGHT_BUFFERS = (1 << 10) | (1 << 12)

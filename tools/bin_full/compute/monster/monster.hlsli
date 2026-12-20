@@ -11,19 +11,18 @@ uint halfWord(uint info,uint flags,uint names){
  uint prefix=uint((info&0x1000000u)!=0u)+1u+((flags&4096u)?1u+max(1u,countbits(names&7u)):0u);
  return 1u+((prefix+a+b)*28u+7u)/8u;
 }
-groupshared uint spans[32],nativeSet;
+groupshared uint spans[32];
 #include "palette.hlsli"
 #include "pulse.hlsli"
 #ifndef GRADE
 #define GRADE 2
 #endif
 // Called by one dedicated 128-thread group, with the same scratch in BIN and Grid.
-groupshared uint orphanCount,heroIndex,ncand,boundPresent,nreg,nroots,widest;
+groupshared uint raisedFloor,ncand,boundPresent,nreg,nroots,widest;
 groupshared uint arena[5120];
 groupshared uint tileHeads[450], specials[112], picks[32], kinds[32], placements[32];
 groupshared float2 points[32];
 groupshared uint profiles[32];
-groupshared uint front4[8],frontN;
 static const uint NIL=0xffffffffu;
 void storeMap(uint i,uint v){
  arena[2048+624+i]=v;
@@ -160,7 +159,7 @@ void regular(float2 xy,uint mask){
 
 }
 groupshared uint sortN;
-void insertKey(uint key,float3 player){
+void insertKey(uint key,float2 player){
   [loop]for(uint b=0;b<32;b++){
    uint old;InterlockedMin(picks[b],key,old);
    key=max(key,old);if(key==NIL)break;
@@ -168,7 +167,7 @@ void insertKey(uint key,float3 player){
   if(key!=NIL){
    uint id=key&2047u,idx=unitOffset(id);
    uint type=actorInfo(unitTag(id));
-   regular(screenDelta(planar(lights[idx].xyz-player)),getMask(profile(type,match(id))));
+   regular(screenDelta(worldXZ(lights[idx].xyz)-player),getMask(profile(type,match(id))));
   }
 }
 #include "history.hlsli"
@@ -186,11 +185,19 @@ void emptyPacket(uint lane,uint flags){
  GroupMemoryBarrierWithGroupSync();
  if(!lane)header(flags);
 }
+// The view ray alone cannot distinguish zoom from a platform moving
+// along that ray. The two observed native lamp lifts depend on the model,
+// not just the radius. Use them only as evidence for a common floor;
+// projecting each lamp's full height would also project its attachment.
+float mountError(float y,float radius){
+ float2 gap=abs(y-radius*float2(.45f,.5f));
+ return min(abs(y),min(gap.x,gap.y));
+}
 void solve(uint lane){
  uint entries;lights.GetDimensions(entries);
  if(!lane){
-  orphanCount=0;sortN=0;
-  heroIndex=NIL;ncand=0;boundPresent=0;nreg=0;nroots=0;widest=0;
+  raisedFloor=0;sortN=0;
+  ncand=0;boundPresent=0;nreg=0;nroots=0;widest=0;
  }
  GroupMemoryBarrierWithGroupSync();
  if(lane<7){inks[lane]=0;cover[lane]=0;}
@@ -209,25 +216,31 @@ void solve(uint lane){
              tail.x+3*tail.y+4*tail.z==entries&&(!frontOK||start+4*b<=tail.x);
  if(entries==0u||entries>65536u){frontOK=false;tailOK=false;}
  uint flags=(frontOK?64u:0u)|(tailOK?128u:0u);
- if(!frontOK||(sourceFlag!=0u&&!tailOK)){
+ if(!frontOK||(sourceFlag!=0u&&(!tailOK||!sceneCamera()))){
   emptyPacket(lane,flags);
   return;
  }
  uint four=tailOK?tail.z:0u,three=tailOK?tail.y:0u;
  uint lightsN=f+b+four+three;
+ // 95039 HD camera-space centre measured in moving frames. This
+ // estimates the floor displacement, never the navigation coordinate.
+ float rise=cam[12].y+cam[10].y*.70710678f-cam[11].y*885.108f;
  [loop]for(uint t=lane;t<lightsN;t+=128u){
   bool head3=t<f,end3=t>=f+b+four;
   uint k=head3?headStart+3*t:t<f+b?start+4*(t-f):end3?tail.x+4*four+3*(t-f-b-four):tail.x+4*(t-f-b);
   float4 c=lights[k+1];
   if(end3)c.w=lights[k].w;
-  if(c.w==47.625){
-   float2 p=lights[k].xy;float d=dot(p,p);
-   if(d<1024.)InterlockedMin(heroIndex,((head3||end3)?0x80000000u:0u)|(uint(d*31.)<<16)|k);
-   continue;
-  }
   if(!head3&&!end3){
    uint kind=lightKind(c,k);
    if(kind){
+    // Fold the evidence into the existing scan and fence. No search
+    // for a particular actor, and no correction without corroboration.
+    [branch]if(abs(rise)>.25f){
+     float3 v=lights[k].xyz;
+     float y=dot(v,float3(cam[9].y,cam[10].y,cam[11].y))+cam[12].y;
+     if(mountError(y-rise,c.w)<.125f&&mountError(y,c.w)>.125f)
+       InterlockedOr(raisedFloor,1u);
+    }
     uint j;InterlockedAdd(nroots,1u,j);
     if(j<2048u){
      uint prev;
@@ -252,8 +265,12 @@ void solve(uint lane){
   }
  }
  GroupMemoryBarrierWithGroupSync();
- if(heroIndex==NIL){emptyPacket(lane,flags);return;}
- float3 player=lights[heroIndex&65535u].xyz;
+ if(!nroots){emptyPacket(lane,flags);return;}
+ // Native actor lamps carry world XZ plus an independent vertical
+ // attachment. Keep the same XZ for the spatial hash, history and display.
+ // Navigation uses subtiles. One subtile equals two world units.
+ float2 player=2.f*cameraPlayer(cam[12].xyz,cam[11].xyz);
+ if(raisedFloor)player+=cam[11].xz*(rise/cam[11].y);
  uint n=min(nroots,2048u);
  // Only a bound-demon overlay requires a second pass. A color change
  // never causes a search for an old locator or a previous identity.
@@ -284,7 +301,7 @@ void solve(uint lane){
   uint k=unitOffset(j),tag=unitTag(j);
   uint info=actorInfo(tag);
 
-  float2 d=planar(lights[k].xyz-player);
+  float2 d=worldXZ(lights[k].xyz)-player;
   float2 xy=screenDelta(d);
   if(any(abs(xy)>float2(428,252)))continue;
 
@@ -318,7 +335,7 @@ void solve(uint lane){
   if(key!=NIL){
    uint id=key&2047u,idx=unitOffset(id);
    uint type=actorInfo(unitTag(id));
-   regular(screenDelta(planar(lights[idx].xyz-player)),getMask(profile(type,match(id))));
+   regular(screenDelta(worldXZ(lights[idx].xyz)-player),getMask(profile(type,match(id))));
   }
   }
  }
@@ -345,10 +362,10 @@ void solve(uint lane){
  if(!lane){
   header(flags);
   RESULT(144+3)=session();
-  RESULT(144+4)=asuint(worldXZ(player).x);
-  RESULT(144+5)=asuint(worldXZ(player).y);
+  RESULT(144+4)=asuint(player.x);
+  RESULT(144+5)=asuint(player.y);
   RESULT(144+6)=env[2].w;
-  if(nreg+orphanCount<=368u&&cells[511u]>0u&&cells[511u]<=16u)
+  if(nreg<=368u&&cells[511u]>0u&&cells[511u]<=16u)
     RESULT(144+263)=0x50355000u|cells[511u];
  }
  if(lane<30){
@@ -360,7 +377,7 @@ void solve(uint lane){
  }
  GroupMemoryBarrierWithGroupSync();
  // 369..512 dot frames own these words. Never write candidate data there.
- if(nreg+orphanCount<=368u&&cells[511u]<=16u&&lane<2u*cells[511u])
+ if(nreg<=368u&&cells[511u]<=16u&&lane<2u*cells[511u])
    RESULT(144+856+lane)=cells[512u+lane];
  [loop]for(uint jj=lane;jj<min(nreg,512u);jj+=128u){
   uint e=arena[4096+480+jj];
@@ -373,7 +390,7 @@ void solve(uint lane){
   uint vote=match(j);
   uint code=info&31;
   kinds[lane]=code>=4?code+8:code*3+(vote?2:0);
-  points[lane]=screenDelta(planar(lights[k].xyz-player));
+  points[lane]=screenDelta(worldXZ(lights[k].xyz)-player);
   profiles[lane]=vote|(unitTag(j)<<14)|(j<<21);
  }
  [loop]for(uint q=lane;q<150;q+=128){
@@ -400,21 +417,25 @@ void solve(uint lane){
   float hw=float(span*4u)+1.f;
   float ex=max(kind>=3u?170.f:17.f,hw+max(0.f,abs(xy.x)+hw-449.f));
   float up=kind>=3u?45.f:span?49.f:15.f;
-  if(nreg+orphanCount<=368u){
+  if(nreg<=368u){
    float2 p=xy+float2(448,256);
    microRect(p,kind>=3u?float2(171.,46.):float2(17.,15.));
    if(span)microRect(p-float2(0.,31.5),float2(ex,17.5));
   }
   int2 l=clamp(int2(floor((xy-float2(ex,up)+float2(448,256))/64.)),int2(0,0),int2(13,7));
   int2 r=clamp(int2(floor((xy+float2(ex,kind>=3?44.:15.)+float2(448,256))/64.)),int2(0,0),int2(13,7));
-  [loop]for(int y=l.y;y<=r.y;y++)[loop]for(int x=l.x;x<=r.x;x++){InterlockedOr(specials[14*y+x],1u<<lane);if(!orphanCount){uint idx=(14*y+x)*2;InterlockedOr(cover[idx>>5],3u<<(idx&31));}}
+  [loop]for(int y=l.y;y<=r.y;y++)[loop]for(int x=l.x;x<=r.x;x++){
+   InterlockedOr(specials[14*y+x],1u<<lane);
+   uint idx=(14*y+x)*2;
+   InterlockedOr(cover[idx>>5],3u<<(idx&31));
+  }
  }
  GroupMemoryBarrierWithGroupSync();
  [loop]for(uint sk=lane;sk<112;sk+=128){
   storeMap(152+sk,specials[sk]);
-  if(nreg+orphanCount<=368u)storeMap(632+sk,arena[4096+128+sk]);
+  if(nreg<=368u)storeMap(632+sk,arena[4096+128+sk]);
  }
- if(lane<7){RESULT(153+lane)=inks[lane];storeMap(776u+lane,orphanCount?cover[lane]:(inks[lane]|cover[lane]));}
+ if(lane<7){RESULT(153+lane)=inks[lane];storeMap(776u+lane,inks[lane]|cover[lane]);}
  if(lane<32 && picks[lane&31]!=NIL){
   uint2 uv=uint2(round((points[lane]+float2(448,256))*4.));
   saveAffixes(lane,uv,player);
@@ -463,7 +484,7 @@ void solve(uint lane){
  }
  RESULT(144)=min(nreg,512u);
  RESULT(145)=cnt;
- RESULT(146)=nreg+orphanCount<=368u?0x505216u:0u;
+ RESULT(146)=nreg<=368u?0x505216u:0u;
  // The UI consumes the merged records directly. No secondary lookup table.
  RESULT(231)=env[49].z;
  RESULT(255)=0x4d570400u+GRADE;

@@ -6,7 +6,7 @@ static const uint sourceFlag=16u;
 static const uint sourceFlag=0u;
 #endif
 uint vfx(){return 10u*uint(env[85].w!=0u)+uint(env[86].w!=0u);}
-uint session(){return 0x464e4800u|sourceFlag;}
+uint session(){return 0x464e4900u|sourceFlag;}
 uint viewSize(){
  uint2 size=uint2(round(rcp(max(cam[1].zw,1.e-6f))));
  return min(size.x,65535u)|(min(size.y,65535u)<<16u);
@@ -53,7 +53,7 @@ uint uniqueRoot(float2 last,uint tag,uint n,bool weak){
  }
  return result;
 }
-void restoreAffixes(uint lane,uint n,float3 player){
+void restoreAffixes(uint lane,uint n,float2 player){
  // Reuse cells after the last signal is read. One carry record per old
  // special slot. The 6 unused bits of arena[root] address records 1..32.
  if(!lane)cells[511u]=0u;
@@ -86,7 +86,7 @@ void restoreAffixes(uint lane,uint n,float3 player){
    cells[192u+lane]=asuint(last.x);
    cells[224u+lane]=asuint(last.y);
    if((flags&127u)&&(priorWord(112u+lane)>>30u)==3u&&
-      record==seal(uv,meta,flags,hero,frame,time)&&all(abs(asfloat(hero)-worldXZ(player))<=16.f)){
+      record==seal(uv,meta,flags,hero,frame,time)&&all(abs(asfloat(hero)-player)<=16.f)){
     uint colour=(meta>>21u)&1023u;
     target=uniqueRoot(last,(meta>>14u)&127u,n,colour!=0u);
     if(target!=NIL){
@@ -136,7 +136,7 @@ void restoreAffixes(uint lane,uint n,float3 player){
 // A normal-radius entry carries no quality identity. Keep a small list of
 // *candidates* outside the render records. Only an isolated encoded root
 // with live co-located channels on every frame may finish qualification.
-void qualifyPair(uint j,uint k,float2 xy,float3 player){
+void qualifyPair(uint j,uint k,float2 xy,float2 player){
  uint raw=arena[j];
  uint ordinary=raw&0x403fc000u;
  arena[j]=ordinary;
@@ -156,7 +156,7 @@ void qualifyPair(uint j,uint k,float2 xy,float3 player){
    float then=asfloat(priorWord(6u)),now=asfloat(env[2].w);
    uint dt=uint(round(now*1000.f))-uint(round(then*1000.f));
    float2 hero=asfloat(uint2(priorWord(4u),priorWord(5u)));
-   if(then>0.f&&now>then&&dt>0u&&dt<125u&&all(abs(hero-worldXZ(player))<=16.f)){
+   if(then>0.f&&now>then&&dt>0u&&dt<125u&&all(abs(hero-player)<=16.f)){
      uint hits=0u,first=0u;
      [loop]for(uint t=0u;t<count;t++){
        uint before=priorWord(857u+t*2u);
@@ -180,7 +180,7 @@ void qualifyPair(uint j,uint k,float2 xy,float3 player){
  cells[289u+slot]=0x800008u|((signature>>21u)&7u);
  arena[j]=ordinary|(signature&16383u)|(3u<<28u)|((33u+slot)<<22u);
 }
-void saveAffixes(uint slot,uint2 uv,float3 player){
+void saveAffixes(uint slot,uint2 uv,float2 player){
  uint meta=profiles[slot],j=meta>>21u,raw=arena[j];
  uint seen=(raw>>28u)&3u;
  uint state=carryState(raw);
@@ -190,6 +190,6 @@ void saveAffixes(uint slot,uint2 uv,float3 player){
  if((state&0x800000u)||seen!=3u||(raw&0x80000000u)||ncand>1024u||nroots>2048u)return;
  uint flags=(((state>>6u)&127u)+1u)|((raw>>23u)&128u);
  uint pos=uv.x|(uv.y<<12)|(spans[slot]<<24);
- uint record=seal(pos,meta,flags,asuint(worldXZ(player)),env[49].z,env[2].w);
+ uint record=seal(pos,meta,flags,asuint(player),env[49].z,env[2].w);
  InterlockedOr(RESULT(232u+(slot>>1u)),record<<((slot&1u)*16u));
 }

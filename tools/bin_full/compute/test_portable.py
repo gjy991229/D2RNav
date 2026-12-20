@@ -42,15 +42,20 @@ class PortableTests(unittest.TestCase):
     def test_navigation_only_filters(self):
         with ZipFile(build.HERE.parent / "assets/lighting.zip") as filters:
             native = filters.read("filter.ll").decode().replace("\r", "")
+            tail = filters.read("f.ll").decode().replace("\r", "")
             front = lighting.native_body(native, nav_only=True)
-            grid = lighting.navigation_grid(filters.read("f.ll").decode().replace("\r", ""))
+            grid = lighting.navigation_grid(tail)
+        # The former player marker is now a valid native light in both modes.
+        for ir in (lighting.native_body(native), tail, front, grid):
+            self.assertNotIn("4.762500e+01", ir)
+            self.assertEqual(ir.count("4.862500e+01"), 2)
+            self.assertEqual(ir.count("1.286250e+02"), 2)
         for ir in (front, grid):
             self.assertEqual(ir.count("3.226250e+02"), 2)
             self.assertNotIn("5.196250e+02", ir)
-            self.assertEqual(ir.count("4.762500e+01"), 2)
             self.assertNotIn("0x3FB3333340000000", ir)
         self.assertNotIn("lamp.skip", front)
-        self.assertIn("float %r440, 4.762500e+01", grid)
-        self.assertNotIn("float %r457, 4.762500e+01", grid)
+        self.assertIn("float %r437, 4.862500e+01", grid)
+        self.assertNotIn("float %r454, 4.862500e+01", grid)
         self.assertIn("!{i32 8, i32 1, i32 8}", grid)
         self.assertNotIn(("2", "12"), lighting.resources(grid))

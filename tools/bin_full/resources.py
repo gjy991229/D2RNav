@@ -56,24 +56,13 @@ def excel(raw, table, rules, lights, *, base):
     return ("\r\n".join([header, *("\t".join(r) for r in rows.values())]) + "\r\n").encode("latin1")
 
 
-def entity(raw, *, player):
+def missiles(raw):
     item = json.loads(raw)
-    if player:
-        # Remove only the appended locator. Warlock uses Black.texture itself.
-        deps = item["dependencies"]
-        if (item["entities"][-1]["name"] != "entity_wayfinder"
-                or not deps["particles"][-1]["path"].endswith("/wayfinder.particles")
-                or not deps["textures"][-4]["path"].endswith("/automap_payload_signature.texture")):
-            raise ValueError("Unexpected player locator")
-        item["entities"].pop()
-        deps["particles"].pop()
-        del deps["textures"][-5:]
-    else:
-        item = {k: v for k, v in item.items() if not k.startswith("nwroot")}
-        for key in ("prafhi", "nwfah"):
-            item[key] = "praflo"
-        for key in ("primhi", "primaura", "nwimh", "nwima"):
-            item[key] = "primlo"
+    item = {k: v for k, v in item.items() if not k.startswith("nwroot")}
+    for key in ("prafhi", "nwfah"):
+        item[key] = "praflo"
+    for key in ("primhi", "primaura", "nwimh", "nwima"):
+        item[key] = "primlo"
     return json.dumps(item, ensure_ascii=False, separators=(",", ":")).encode()
 
 
@@ -111,10 +100,8 @@ def data(archive):
             if sha256(raw).hexdigest() != digest:
                 if key.startswith("data/global/excel/") and not key.endswith("/itemstatcost.txt"):
                     raw = excel(raw, Path(key).stem, rules, lights, base="/base/" in key)
-                elif key.startswith("data/hd/character/player/"):
-                    raw = entity(raw, player=True)
                 elif key == "data/hd/missiles/missiles.json":
-                    raw = entity(raw, player=False)
+                    raw = missiles(raw)
                 elif key in (PARTICLES + "pr0.particles", PARTICLES + "pr2.particles"):
                     raw = particle(raw, 65 if key.endswith("pr0.particles") else 129)
                 if sha256(raw).hexdigest() != digest:

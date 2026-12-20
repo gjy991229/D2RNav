@@ -40,7 +40,7 @@ def payload(base, shaders):
         data[resources.SHADERS + name] = (shaders / name).read_bytes()
     data["modinfo.json"] = json.dumps({"name": FINAL, "savepath": "../"}).encode()
     expected = resources.read_json("manifest.json")
-    if len(data) != 188 or data.keys() != expected.keys():
+    if len(data) != 180 or data.keys() != expected.keys():
         raise ValueError("Unexpected Full package contents")
     for key, raw in data.items():
         if sha256(raw).hexdigest() != expected[key]:

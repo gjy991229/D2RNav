@@ -47,6 +47,8 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(sha256(path.read_bytes()).hexdigest(), item["sha256"])
         expected = {k for k in self.reference if mode != "Map" or
                     not (k.startswith("data/global/ui/layouts/") or "navwatch_full" in k)}
+        self.assertEqual(len(expected), 175 if mode == "Map" else 180)
+        self.assertFalse(any(k.lower().startswith("data/hd/character/player/") for k in expected))
         tree = sha256()
         with zipfile.ZipFile(path) as archive:
             self.assertEqual(archive.namelist(), [resources.PREFIX + k for k in sorted(expected)])
@@ -93,11 +95,18 @@ class PackageTests(unittest.TestCase):
         report = json.loads((EDITOR / f"validation-{VERSION}.json").read_bytes())
         self.assertEqual(report["exe"], digest)
         self.assertEqual((EDITOR / "SHA256SUMS").read_text("ascii").strip(), digest + "  " + exe.name)
-        for item in self.entries:
-            self.assertEqual(report["checks"][item["file"]]["exe"], item["tree"])
+        checks = report["checks"]
+        expected = {item["file"] for item in self.entries}
+        expected.update(("Full", "custom-navigation", "filtered", "Pulse", "Crown", "legacy-map"))
         for mode in ("Full", "Map", "Head", "Feet"):
-            self.assertIn("no-monsters-" + mode, report["checks"])
-        for key, row in report["checks"].items():
+            expected.update(("no-monsters-" + mode, "custom-" + mode))
+        self.assertEqual(checks.keys(), expected)
+        for item in self.entries:
+            row = checks[item["file"]]
+            self.assertEqual(row["exe"], item["tree"])
+            self.assertEqual(row["files"], 175 if item["mode"] == "Map" else 180)
+        for key, row in checks.items():
+            self.assertEqual(row["playerFiles"], 0, key)
             self.assertEqual(row["exe"], row["local"], key)
 
 

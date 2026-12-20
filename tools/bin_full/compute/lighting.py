@@ -38,7 +38,7 @@ def native_body(clean, *, nav_only=False):
     native = clean[
         clean.index("define internal void @engineLighting()") : clean.index("define void @main()")
     ]
-    for loop, reg, head, then in [(3, 816, 817, 5), (5, 1212, 1213, 10)]:
+    for loop, reg, head, then in [(3, 816, 817, 5), (5, 1209, 1210, 10)]:
         q = f"quick{loop}"
         native = replace_span(
             native, f"  %{q}.phase =", f"  %{head} = call ", f"  %{q}.src = add i32 %{reg}, 0\n"
@@ -49,7 +49,7 @@ def native_body(clean, *, nav_only=False):
         native = replace_span(
             native,
             f"  %{q}.upper =",
-            f"  %{986 if loop==3 else 1382} = add i32 ",
+            f"  %{983 if loop==3 else 1376} = add i32 ",
             f"  %nav{loop}.delta = add i32 0, 1\n",
         )
     require(
@@ -66,11 +66,11 @@ def native_body(clean, *, nav_only=False):
     )
     if nav_only:
         native = nav_ranges(native)
-        for i, reg in enumerate((831, 1227)):
+        for i, reg in enumerate((828, 1221)):
             native = replace_span(native, f"  %g{i}.lo =", f"  %{reg+1} =",
                                   f"  %{reg} = or i1 false, %g{i}.known\n")
-        native = replace_span(native, "  br i1 %1260, label %lamp.range", "\nnav5.skip:",
-                              "  br i1 %1260, label %if10.then, label %nav5.skip\n")
+        native = replace_span(native, "  br i1 %1254, label %lamp.range", "\nnav5.skip:",
+                              "  br i1 %1254, label %if10.then, label %nav5.skip\n")
     return native.replace("() {\n", "() alwaysinline {\n")
 
 
@@ -177,10 +177,10 @@ def validate(ir):
 
 def three_row_radius(text):
     # Row 0.w carries the radius. Row 1.w retains native attenuation.
-    lo = text.index("  %467 = fcmp")
-    hi = text.index("  %503 = fcmp")
-    require(text[lo:hi].count("%457") == 11, "Unexpected low-radius comparisons")
-    return text[:lo] + text[lo:hi].replace("%457", "%440") + text[hi:]
+    lo = text.index("  %464 = fcmp")
+    hi = text.index("  %497 = fcmp")
+    require(text[lo:hi].count("%454") == 10, "Unexpected low-radius comparisons")
+    return text[:lo] + text[lo:hi].replace("%454", "%437") + text[hi:]
 
 
 def navigation_grid(clean):
@@ -189,12 +189,12 @@ def navigation_grid(clean):
     # Strip monster tests. Split the remaining four-row exclusions across
     # the two existing skip edges, preserving the native accumulator phis.
     text = replace_span(text, "  %110 =", "  %181 =", "  br label %if1.end\nif1.end:\n")
-    text = replace_span(text, "  %196 =", "  %197 =", """  %continue = icmp eq i32 %195, 0
+    text = replace_span(text, "  %193 =", "  %194 =", """  %continue = icmp eq i32 %192, 0
   br i1 %continue, label %if3.then, label %if3.end
 if3.then:
-  %196 = fcmp fast oge float %109, 1.286250e+02
+  %193 = fcmp fast oge float %109, 1.286250e+02
 """)
-    for first, last, label in [(226, 267, 4), (503, 544, 8)]:
+    for first, last, label in [(223, 264, 4), (497, 538, 8)]:
         text = replace_span(text, f"  %{first} =", f"  br i1 %{last},",
                             f"  br label %if{label}.end\nif{label}.end:\n"
                             f"  %{last} = icmp eq i32 %{first-1}, 0\n")
@@ -222,7 +222,7 @@ def patch_native(source, table):
     )
     for load, count, stop, cursor in [
         (95, 96, 97, "%dx.v32.r15.0"),
-        (432, 433, 434, "%dx.v32.r21.0"),
+        (429, 430, 431, "%dx.v32.r21.0"),
     ]:
         check = f"  %{stop} = icmp uge i32 {cursor}, %{count}"
         swap(

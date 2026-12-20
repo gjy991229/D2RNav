@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import re
 import shutil
-from tempfile import TemporaryDirectory
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 import zipfile
 
 from scripts.wayfinder.core import build as core
@@ -64,8 +64,6 @@ def render_assets(z, native):
 
     with zipfile.ZipFile(WF / "assets/common.zip") as common:
         keep = {k for k in common.namelist() if not k.startswith(resources.SHADERS)}
-    # NAV_DIRECT projects the camera, but the BIN dispatch still needs a
-    # nearby 47.625 player light to activate either producer.
     for key, raw in resources.data(build.BASE):
         if key in HUD:
             z.writestr(HUD[key], raw)
@@ -74,8 +72,6 @@ def render_assets(z, native):
                 z.writestr("sprite.header", raw[:40])
         else:
             z.writestr("mod/" + key, raw)
-            if key.startswith("data/hd/character/player/"):
-                keep.add(key)
     keep.update(resources.SHADERS + name for name in build.SHADERS)
     z.writestr("nav_files.json", json.dumps(sorted(keep)))
     ga = native / attenuation.NAME
@@ -105,7 +101,15 @@ def bundle(native=DEFAULT_NATIVE, assembler=TARGET / "shader_tool.exe", sdk=core
         for src in (assembler, sdk / "dxcompiler.dll", sdk / "dxil.dll"):
             if src != TARGET / src.name:
                 shutil.copy2(src, TARGET / src.name)
-        archive.replace(TARGET / archive.name)
+        # A temporary directory may have an owner-only ACL on Windows.
+        # Create the file beside the destination to inherit the studio ACL.
+        with NamedTemporaryFile(dir=TARGET, suffix=".zip", delete=False) as stream:
+            staged = Path(stream.name)
+        try:
+            shutil.copyfile(archive, staged)
+            staged.replace(TARGET / archive.name)
+        finally:
+            staged.unlink(missing_ok=True)
     print(TARGET)
 
 

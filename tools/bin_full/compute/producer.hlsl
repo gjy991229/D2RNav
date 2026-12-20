@@ -9,7 +9,6 @@ cbuffer Camera : register(b3) { float4 cam[38]; }
 cbuffer LightLists : register(b12) { uint4 layout[4]; }
 // BIN has no reliable b2 range. The shared shader sees an empty tail.
 static const uint4 tail=uint4(0,0,0,0);
-groupshared uint entrance;
 cbuffer Environment : register(b10) { uint4 env[89]; }
 
 groupshared uint cells[1024],packet[289];
@@ -32,6 +31,7 @@ uint lightOffset(uint i){
 }
 float4 lamp(uint k){return lights[k+1u];}
 float2 worldXZ(float3 p){return p.x*cam[9].xz+p.y*cam[10].xz+p.z*cam[11].xz+cam[12].xz;}
+#include "camera.hlsli"
 #include "nav/nav.hlsli"
 #define MONSTER_PRIOR(i) p3Prior(i)
 namespace monster {
@@ -126,23 +126,14 @@ void main(uint3 group : SV_GroupID, uint lane : SV_GroupIndex) {
     if (width<16u || height<2u || pitch<16u || height>65535u || width>65535u || pitch>65535u) return;
     uint span=width*height;
     if (span>min(nc,nb)/2u || pitch+16u>min(nd,span)) return;
-    // Only native lighting runs if no front-table player was observed.
-    // Uniform group decision. No lookup into reserved bin space, history or
-    // inactive T8 data until the known front table contains a nearby anchor.
+    // A route can remain valid in an unlit room. With no front actors
+    // there is no BIN monster work, but the N group still owns its cache.
+    if(!sceneCamera())return;
     uint ax=layout[2].x,af=layout[2].y,az=layout[2].z,ab=layout[3].x;
     if(rows==0u || rows>65536u || ax>9362u || af>21845u || az>16384u || ab>16384u ||
-       pitch!=width || pitch+16u>span || af+ab==0u) return;
+       pitch!=width || pitch+16u>span || (sid==1u && af+ab==0u)) return;
     uint head=7u*ax, origin=head+3u*af+4u*az;
     if(origin+4u*ab>rows)return;
-    if(lane==0u)entrance=0u;
-    GroupMemoryBarrierWithGroupSync();
-    [loop]for(uint j=lane;j<af+ab;j+=128u){
-        uint k=j<af?head+3u*j:origin+4u*(j-af);
-        float2 xy=lights[k].xy;
-        if(lights[k+1u].w==47.625f && dot(xy,xy)<1024.f)InterlockedOr(entrance,1u);
-    }
-    GroupMemoryBarrierWithGroupSync();
-    if(entrance==0u)return;
 
     uint size=sid==1u?896u:289u,blocks=sid==1u?15u:5u;
     uint slots=blocks+uint(sid==2u),checkPos=sid==1u?249u:243u;
