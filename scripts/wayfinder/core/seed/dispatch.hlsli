@@ -32,7 +32,7 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
    }else if(r>=128.625&&r<=152.625&&frac(r)==.625){
     InterlockedAdd(observed,1);
    }else if(r==48.625||(((r>=224.625&&r<=228.625)||(r>=301.625&&r<=309.625)||r==175.625||r==176.625)&&frac(r)==.625)){
-    observeAct(i,r,worldXZ(lights[k].xyz)*.5);
+    observeAct(i,r,(r>=305.625?stationXZ(lights[k].xyz):worldXZ(lights[k].xyz))*.5);
     // This priority applies only to the town seed solver.
     uint priority=(r==175.625||r==176.625)?0:r<300?1:r<305?2:3;
     if(priority==3){
@@ -69,7 +69,7 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
     face=fixedTile?uint(r)-169:max(4u,uint(r)-221);
     anchor=pairKey(tile);nowAct=face-2;stage=1;
    }else if(r>=305.625&&r<=309.625){
-    nowAct=siteAct(r,int2(worldXZ(lights[k].xyz)*.5));
+    nowAct=siteAct(r,int2(stationXZ(lights[k].xyz)*.5));
    }
    else {
     nowAct=r==48.625?1:uint(r-299.625);
@@ -89,7 +89,7 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
  // A waypoint sometimes loads before the anchor. Relative cell coordinates
  // can still be obtained from the fixed town origin in acts IV and V.
  if(!lane&&!stage&&actIndex!=0xffffffffu&&observed>=12&&(nowAct==4||nowAct==5)){
-   float2 wp=worldXZ(lights[lightOffset(actIndex&65535)].xyz);
+   float2 wp=stationXZ(lights[lightOffset(actIndex&65535)].xyz);
    if(all(wp>=9990)&&all(wp<(nowAct==4?float2(10330,10250):float2(10410,10410)))){
      gridFromTown=nowAct;
      face=nowAct+2;stage=1;

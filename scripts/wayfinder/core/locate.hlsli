@@ -72,7 +72,7 @@ void locateAndPublish(){
  }
  if((sites&bit)&&siteIndex!=0xffffffffu){
    uint k=lightOffset(siteIndex&65535);
-   float2 p=worldXZ(lights[k].xyz)*.5;
+   float2 p=stationXZ(lights[k].xyz)*.5;
    if(siteAct(lights[k+1].w,int2(p))==act){
     stationAct=act;stationPos=int2(round(p));
    }

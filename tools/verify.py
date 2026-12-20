@@ -55,7 +55,7 @@ def inspect(folder, modes=tuple(MODES)):
         path = folder / (name + ".zip")
         files = read_zip(path, prefix(mode))
         check(set(files) == set(common) | {CS, PS, "modinfo.json"}, f"{name}: file list")
-        check(json.loads(files["modinfo.json"]) == dict(name=name, savepath="../"), f"{name}: modinfo")
+        check(json.loads(files["modinfo.json"]) == dict(name=name), f"{name}: modinfo")
         for key, expected_hash in common.items():
             check(digest(files[key]) == expected_hash, f"{name}: {key}")
         unique = {key: digest(files[key]) for key in (CS, PS, "modinfo.json")}

@@ -100,16 +100,19 @@ def replace_kernel(blob, kernel):
     return replace_permutation(blob, kernel, FROZEN["combined.dxil"])
 
 
-def player_marker(raw, name):
+def player_marker(raw, name, *, original_bytes=None):
     """Retain the player position source, removing the display-specific attachment."""
     doc = json.loads(raw)
     doc["entities"] = [e for e in doc["entities"] if e["name"] != "entity_wayfinder"]
-    original = json.loads((ARTIFACTS / "Wayfinder/original" / name).read_bytes())
+    if original_bytes is None:
+        original_bytes = (ARTIFACTS / "Wayfinder/original" / name).read_bytes()
+    original = json.loads(original_bytes)
     # Drop the carrier and its five texture dependencies as one unit. Prove
     # that no original component or attachment was changed by the extraction.
     doc["dependencies"] = original["dependencies"]
     markers = [c for e in doc["entities"] for c in e["components"] if c.get("name") == "wayfinder_origin"]
-    if len(markers) != 1 or markers[0]["radius"] != 47.625:
+    if (len(markers) != 1 or markers[0]["type"] != "PointLightDefinitionComponent"
+            or markers[0]["radius"] != 47.625):
         raise ValueError("Missing logical player marker")
     for e in original["entities"]:
         if e["name"] == "entity_root":

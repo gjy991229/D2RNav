@@ -18,7 +18,7 @@ BUILD = ROOT / "artifacts/build"
 MODES = {"edge": "D2RNavEdge", "head": "D2RNavHead", "feet": "D2RNavFeet"}
 CS = "data/hd/shaders/cs_light_bin_c.bin"
 PS = "data/hd/shaders/ps_transparent_resolve.bin"
-GAME_BUILD = "95039"
+from scripts.wayfinder.mod_metadata import BUILD_BYTES, BUILD_FILE, GAME_BUILD
 
 
 def version():
@@ -77,8 +77,9 @@ def common_files():
 
 def write_mod(folder, mode, common, compute, pixel):
     name = MODES[mode]
-    info = json.dumps({"name": name, "savepath": "../"}).encode()
+    info = json.dumps({"name": name}).encode()
     files = {**common, CS: compute, PS: pixel, "modinfo.json": info}
+    files[BUILD_FILE] = BUILD_BYTES
     write_zip(folder / (name + ".zip"), files, prefix(mode))
 
 def replace_file(source, dest):
