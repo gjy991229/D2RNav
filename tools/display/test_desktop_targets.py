@@ -36,6 +36,17 @@ class TargetEditorTests(unittest.TestCase):
         Editor.accept_targets(editor, draft.style)
         self.assertEqual(editor.replace.call_args.args[0]["font"], "malgun")
 
+    def test_standard_button_restores_quest_directions(self):
+        from navwatch import LANGS, MODES, effective, settings
+        for language in LANGS:
+            for mode in MODES:
+                with self.subTest(language=language, mode=mode):
+                    editor = Mock(s=settings(dict(language=language, mode=mode, hidden=[154, 155, 157])))
+                    Editor.standard(editor)
+                    preset = editor.replace.call_args.args[0]
+                    self.assertEqual(effective(preset)["hidden"], [141, 142, 143, 145, 166])
+                    self.assertEqual(effective(preset | {"namedBosses": True})["hidden"], [])
+
     def test_reset_presets_and_language_cycle(self):
         from navwatch import DEFAULT, MODES
         for mode in MODES:

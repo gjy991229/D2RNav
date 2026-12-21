@@ -28,7 +28,7 @@ class MonsterLabels(unittest.TestCase):
                 self.assertEqual(default["hidden"], [])
                 self.assertEqual(default["contentScale"], 100)
                 self.assertEqual(package["mapScale"], 100)
-                self.assertEqual(package, default | {"hidden": [141, 142, 143, 145, 154, 155, 157, 166],
+                self.assertEqual(package, default | {"hidden": [141, 142, 143, 145, 166],
                                                      "contentScale": 80, "statusDetails": False})
                 self.assertEqual(labels.widths(package), labels.widths(default))
 

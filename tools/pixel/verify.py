@@ -20,7 +20,7 @@ REFERENCE = {
     "ps_global_attenuation_p.bin": "b0e5c9776a28c7d5916d977fe19cf03958f2bc8fc26517a0aaf6fc8448f1586e",
     "cs_light_bin_c.bin": "d05499c53bedb196090b77fe06fcb149343004b3e38be400dfc2b2ea38d4866c",
     "cs_light_grid_c.bin": "02a620a0f398768cab9b39661f124d6c1355a78bff3d9c78b708acdb3999cc02",
-    "ps_ui_p.bin": "2d12908b9750800f88dc74ca2efc85887af1e8900e39bd61b8b21a097c117774",
+    "ps_ui_p.bin": "be7fd080233c436e0f24d827cb3946e6aeeffc3569ff6ecffe578e09b9c2c6c9",
 }
 
 

@@ -540,7 +540,7 @@ class Editor:
 
     def standard(self):
         profile = nw.package_settings(self.s["language"], self.s["mode"])
-        # Use the reversible group switch instead of hiding eight individual IDs.
+        # Keep the group switch reversible without adding per-target overrides.
         profile.update(hidden=[], namedBosses=False)
         self.replace(deepcopy(nw.settings(profile)))
 

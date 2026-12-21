@@ -7,9 +7,19 @@ import unicodedata
 CONFIG = Path(__file__).resolve().parents[3] / "config"
 DEFAULT_LOCALE = "sgCN"
 WAYPOINT = 167
-NAMED_BOSSES = (141, 142, 143, 145, 154, 155, 157, 166)
+# Standard packages hide these navigation targets. Quest directions for
+# the Summoner, Nihlathak and Radament stay enabled.
+NAMED_BOSSES = (141, 142, 143, 145, 166)
 LABELS = 173
 RESERVED = {0, 146, 147, 148, 149}
+
+
+def omitted_words(hidden):
+    """Six uints indexed by navigation ID in the Pixel UI's skipID()."""
+    words = [0] * 6
+    for target in hidden:
+        words[target // 32] |= 1 << (target % 32)
+    return ",".join(f"{word}u" for word in words)
 
 
 def read_table(path):

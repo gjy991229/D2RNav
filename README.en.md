@@ -35,7 +35,7 @@ Choose **one ZIP** by navigation mode and language. Each includes monster marker
 
 All four standard modes draw navigation labels, arrows and monster markers at 80% of the editor's default size. Monster positions retain the original map projection.
 
-Standard packages hide navigation arrows and labels for named bosses. Area entrances and live monster markers remain visible. The editor enables named boss navigation by default. The six Uber bosses have no preset navigation targets.
+Standard packages show directions to the Summoner, Nihlathak and Radament. They hide navigation arrows and labels only for Blood Raven, the Countess, Andariel, the Cow King and Mephisto. Area entrances and live monster markers remain visible. The editor shows all preset navigation targets by default. The six Uber bosses have no preset navigation targets.
 
 Pixel1024 uses the original automap icons. The standard preset shows a red dot only for errors. Monster markers follow automap visibility. Arrows show direction and cannot route around walls. Navigation may take time to acquire a position after loading.
 

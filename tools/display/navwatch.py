@@ -18,7 +18,7 @@ from tools.bin_full.compute.portable import compile_bin, compile_grid
 from tools.display import advanced, monster_labels
 from tools.bin_full.ui import modes, units
 from tools.bin_full.ui.build import link
-from scripts.wayfinder.core.captions import NAMED_BOSSES
+from scripts.wayfinder.core.captions import NAMED_BOSSES, omitted_words
 from scripts.wayfinder.mod_metadata import BUILD_BYTES, BUILD_FILE, MODINFO_BYTES
 
 if __package__:
@@ -446,10 +446,9 @@ def navigation(t, s, *, pixel=False):
     hidden = set(s["hidden"])
     if not s["waypoints"]:
         hidden.add(167)
-    mask = [sum(1 << (i % 32) for i in hidden if i // 32 == j) for j in range(6)]
     t = (
         "static const uint omitted[6]={"
-        + ",".join(str(v) + "u" for v in mask)
+        + omitted_words(hidden)
         + "};\nbool skipID(uint id){return (omitted[min(id/32,5)]&(1u<<(id%32)))!=0;}\n"
         + t
     )

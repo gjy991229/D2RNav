@@ -49,7 +49,7 @@ class Options(unittest.TestCase):
     def test_categories_preserve_manual_overrides(self):
         profile = nw.settings(dict(questTargets=False, waypoints=False, hidden=[81]))
         hidden = nw.effective(profile)["hidden"]
-        self.assertTrue({20,81,167}.issubset(hidden))
+        self.assertTrue({20,81,154,155,157,167}.issubset(hidden))
         self.assertTrue(set(nw.NAMED_BOSSES).isdisjoint(hidden))
         self.assertEqual(profile["hidden"], [81])
 

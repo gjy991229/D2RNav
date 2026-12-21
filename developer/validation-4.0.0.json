@@ -1,6 +1,7 @@
 {
   "checks": {
     "Crown": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "d4441a53e3f2e46aceadd482c15ec096e168cde229d461a6a99a7a2dc91181da",
       "files": 153,
       "local": "d4441a53e3f2e46aceadd482c15ec096e168cde229d461a6a99a7a2dc91181da",
@@ -33,9 +34,9 @@
       }
     },
     "D2RNav-4.0.0-enUS-Feet.zip": {
-      "exe": "27cf328a702f1b52b632efa8f890b8437fd25220ee310bb0513ddea4c357adb4",
+      "exe": "bb3f41291a3dfdbf68c2b808d5ec3de4204f777ddb1fd07886bb9e0f9b73ce70",
       "files": 158,
-      "local": "27cf328a702f1b52b632efa8f890b8437fd25220ee310bb0513ddea4c357adb4",
+      "local": "bb3f41291a3dfdbf68c2b808d5ec3de4204f777ddb1fd07886bb9e0f9b73ce70",
       "playerFiles": 0,
       "profile": {
         "contentScale": 80,
@@ -44,9 +45,6 @@
           142,
           143,
           145,
-          154,
-          155,
-          157,
           166
         ],
         "language": "enUS",
@@ -55,9 +53,9 @@
       }
     },
     "D2RNav-4.0.0-enUS-Full.zip": {
-      "exe": "f36f00f02fc2863fea3e17653a948e914a7e0b384d1a8ae63aabdff484487163",
+      "exe": "37dec4c1ee8386642aef8ca4578c39fcd19e950bf665d04f7759b4a65668413f",
       "files": 158,
-      "local": "f36f00f02fc2863fea3e17653a948e914a7e0b384d1a8ae63aabdff484487163",
+      "local": "37dec4c1ee8386642aef8ca4578c39fcd19e950bf665d04f7759b4a65668413f",
       "playerFiles": 0,
       "profile": {
         "contentScale": 80,
@@ -66,9 +64,6 @@
           142,
           143,
           145,
-          154,
-          155,
-          157,
           166
         ],
         "language": "enUS",
@@ -77,9 +72,9 @@
       }
     },
     "D2RNav-4.0.0-enUS-Head.zip": {
-      "exe": "c745d4f803602882d2c07dd54e3f535f543e98b0195de0e8ffe186226058e673",
+      "exe": "2d64d9de47175f58aae66b09411fc30d61c46a4f8dd9e3bcfd280a91a4f093f1",
       "files": 158,
-      "local": "c745d4f803602882d2c07dd54e3f535f543e98b0195de0e8ffe186226058e673",
+      "local": "2d64d9de47175f58aae66b09411fc30d61c46a4f8dd9e3bcfd280a91a4f093f1",
       "playerFiles": 0,
       "profile": {
         "contentScale": 80,
@@ -88,9 +83,6 @@
           142,
           143,
           145,
-          154,
-          155,
-          157,
           166
         ],
         "language": "enUS",
@@ -99,9 +91,9 @@
       }
     },
     "D2RNav-4.0.0-enUS-Map.zip": {
-      "exe": "271ce6ba54d3b85ac816b6cf4795d998a079446a23aae4a39aaafe56c0270640",
+      "exe": "58ad4b5a9361ced4f97b7e3f4f0b03441f0fba04f3f2abd332cf9b495cc3a41c",
       "files": 153,
-      "local": "271ce6ba54d3b85ac816b6cf4795d998a079446a23aae4a39aaafe56c0270640",
+      "local": "58ad4b5a9361ced4f97b7e3f4f0b03441f0fba04f3f2abd332cf9b495cc3a41c",
       "playerFiles": 0,
       "profile": {
         "contentScale": 80,
@@ -110,9 +102,6 @@
           142,
           143,
           145,
-          154,
-          155,
-          157,
           166
         ],
         "language": "enUS",
@@ -121,9 +110,9 @@
       }
     },
     "D2RNav-4.0.0-koKR-Feet.zip": {
-      "exe": "b1b52fe0237ebb4e4ec75bb2d4113c127fc10a8d9729d573b0fb3b888d8bd33b",
+      "exe": "3a8b96a7064b78adc3dee6975cb8f90e158c79c7d8804bfb0f08ce6d7cc93024",
       "files": 158,
-      "local": "b1b52fe0237ebb4e4ec75bb2d4113c127fc10a8d9729d573b0fb3b888d8bd33b",
+      "local": "3a8b96a7064b78adc3dee6975cb8f90e158c79c7d8804bfb0f08ce6d7cc93024",
       "playerFiles": 0,
       "profile": {
         "contentScale": 80,
@@ -132,9 +121,6 @@
           142,
           143,
           145,
-          154,
-          155,
-          157,
           166
         ],
         "language": "koKR",
@@ -143,9 +129,9 @@
       }
     },
     "D2RNav-4.0.0-koKR-Full.zip": {
-      "exe": "03af04f381897678699247b97866461dbc3f261692b9f275eb225cf89287faf6",
+      "exe": "c336bcd8a9089435e1a539d6dca8e857749ebb16e7f1d16974cb7732e6a833a9",
       "files": 158,
-      "local": "03af04f381897678699247b97866461dbc3f261692b9f275eb225cf89287faf6",
+      "local": "c336bcd8a9089435e1a539d6dca8e857749ebb16e7f1d16974cb7732e6a833a9",
       "playerFiles": 0,
       "profile": {
         "contentScale": 80,
@@ -154,9 +140,6 @@
           142,
           143,
           145,
-          154,
-          155,
-          157,
           166
         ],
         "language": "koKR",
@@ -165,9 +148,9 @@
       }
     },
     "D2RNav-4.0.0-koKR-Head.zip": {
-      "exe": "489d4d82550700db124c5e775428bbcdbec7e1ec1ab1858dd5aff17b7e9fe73d",
+      "exe": "acc8d9972282c25965f879932d8f4d49067d31372a0d82215337ace4301f2304",
       "files": 158,
-      "local": "489d4d82550700db124c5e775428bbcdbec7e1ec1ab1858dd5aff17b7e9fe73d",
+      "local": "acc8d9972282c25965f879932d8f4d49067d31372a0d82215337ace4301f2304",
       "playerFiles": 0,
       "profile": {
         "contentScale": 80,
@@ -176,9 +159,6 @@
           142,
           143,
           145,
-          154,
-          155,
-          157,
           166
         ],
         "language": "koKR",
@@ -187,9 +167,9 @@
       }
     },
     "D2RNav-4.0.0-koKR-Map.zip": {
-      "exe": "abd4891305da8996755f137536855a66a13e2de6ed2d6c3722ca4438f200c41d",
+      "exe": "b55521f69b26ba24961dedd52a1e17e0ec567bda687667b25a23524c7bb29c63",
       "files": 153,
-      "local": "abd4891305da8996755f137536855a66a13e2de6ed2d6c3722ca4438f200c41d",
+      "local": "b55521f69b26ba24961dedd52a1e17e0ec567bda687667b25a23524c7bb29c63",
       "playerFiles": 0,
       "profile": {
         "contentScale": 80,
@@ -198,9 +178,6 @@
           142,
           143,
           145,
-          154,
-          155,
-          157,
           166
         ],
         "language": "koKR",
@@ -209,9 +186,9 @@
       }
     },
     "D2RNav-4.0.0-zhCN-Feet.zip": {
-      "exe": "640f604a3bedfeb1642d2eece6a241e0ce2e7ad31e8acdc681199e468789abd0",
+      "exe": "653c339917d7893937eff5c2f8465be705172e885ab416ae411a6a3c0d2ac15c",
       "files": 158,
-      "local": "640f604a3bedfeb1642d2eece6a241e0ce2e7ad31e8acdc681199e468789abd0",
+      "local": "653c339917d7893937eff5c2f8465be705172e885ab416ae411a6a3c0d2ac15c",
       "playerFiles": 0,
       "profile": {
         "contentScale": 80,
@@ -220,9 +197,6 @@
           142,
           143,
           145,
-          154,
-          155,
-          157,
           166
         ],
         "language": "zhCN",
@@ -231,9 +205,9 @@
       }
     },
     "D2RNav-4.0.0-zhCN-Full.zip": {
-      "exe": "ba01aae0fecb972750ff4246d592c85350fc3be33db24d61ef133ea200d8f8d6",
+      "exe": "77a02662d2f78e120c0a1c3bd8d2be1aaa6ba94bf64e3eee43c6a9749cdcd5c0",
       "files": 158,
-      "local": "ba01aae0fecb972750ff4246d592c85350fc3be33db24d61ef133ea200d8f8d6",
+      "local": "77a02662d2f78e120c0a1c3bd8d2be1aaa6ba94bf64e3eee43c6a9749cdcd5c0",
       "playerFiles": 0,
       "profile": {
         "contentScale": 80,
@@ -242,9 +216,6 @@
           142,
           143,
           145,
-          154,
-          155,
-          157,
           166
         ],
         "language": "zhCN",
@@ -253,9 +224,9 @@
       }
     },
     "D2RNav-4.0.0-zhCN-Head.zip": {
-      "exe": "476cef26079d8893e9feb592aa87fba4c9388524d22b1519e3fe5e6e4e43053d",
+      "exe": "fa541f345b1b67d6356c0c7229e9b36ad47ef4adeca74486dae9779afc88acbe",
       "files": 158,
-      "local": "476cef26079d8893e9feb592aa87fba4c9388524d22b1519e3fe5e6e4e43053d",
+      "local": "fa541f345b1b67d6356c0c7229e9b36ad47ef4adeca74486dae9779afc88acbe",
       "playerFiles": 0,
       "profile": {
         "contentScale": 80,
@@ -264,9 +235,6 @@
           142,
           143,
           145,
-          154,
-          155,
-          157,
           166
         ],
         "language": "zhCN",
@@ -275,9 +243,9 @@
       }
     },
     "D2RNav-4.0.0-zhCN-Map.zip": {
-      "exe": "e06dd89a8a5a3e6db9550e8c229600ada2604c9685cdf5d3879dfa519b626404",
+      "exe": "3e24f12d1b764f0ae3f97a1783283894bde9b2111ae7f119382257fd6b9e88d0",
       "files": 153,
-      "local": "e06dd89a8a5a3e6db9550e8c229600ada2604c9685cdf5d3879dfa519b626404",
+      "local": "3e24f12d1b764f0ae3f97a1783283894bde9b2111ae7f119382257fd6b9e88d0",
       "playerFiles": 0,
       "profile": {
         "contentScale": 80,
@@ -286,9 +254,6 @@
           142,
           143,
           145,
-          154,
-          155,
-          157,
           166
         ],
         "language": "zhCN",
@@ -304,6 +269,7 @@
       "profile": {}
     },
     "Pulse": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "50580e60a87e2dbbf706159f95b2a31f7ef8efa0ec3cb0316260347b8f837dbb",
       "files": 153,
       "local": "50580e60a87e2dbbf706159f95b2a31f7ef8efa0ec3cb0316260347b8f837dbb",
@@ -336,6 +302,7 @@
       }
     },
     "advanced-Feet": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "5e0c582db914e344adb2434565afb57d05b6dd72138f2f0c3423ce92b81e2a0a",
       "files": 158,
       "local": "5e0c582db914e344adb2434565afb57d05b6dd72138f2f0c3423ce92b81e2a0a",
@@ -382,6 +349,7 @@
       }
     },
     "advanced-Full": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "727a438f077250fe8d996bd9977af0e6c9539df60cb1f310f34de390ce950f04",
       "files": 158,
       "local": "727a438f077250fe8d996bd9977af0e6c9539df60cb1f310f34de390ce950f04",
@@ -428,6 +396,7 @@
       }
     },
     "advanced-Head": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "ee9535ea84e75675c80ac9f8c0be04afe1029628e14ec29fb44db8234b0610e6",
       "files": 158,
       "local": "ee9535ea84e75675c80ac9f8c0be04afe1029628e14ec29fb44db8234b0610e6",
@@ -474,6 +443,7 @@
       }
     },
     "advanced-Map": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "42138edf7fadd1e3895a0e1dd3a7a95efe752a4117ee622b705723ae6d4e1fdf",
       "files": 153,
       "local": "42138edf7fadd1e3895a0e1dd3a7a95efe752a4117ee622b705723ae6d4e1fdf",
@@ -520,6 +490,7 @@
       }
     },
     "all-hidden": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "7d0f833d82d458d04229925e6f6d1224c5597370a45fc7db28c4f0ccca32a6cc",
       "files": 136,
       "local": "7d0f833d82d458d04229925e6f6d1224c5597370a45fc7db28c4f0ccca32a6cc",
@@ -536,6 +507,7 @@
       }
     },
     "boss-only-minimal": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "4847360587ddf431ec40b5f43a1f1ccd2aff0945ad231b85a7d15b628dab03aa",
       "files": 13,
       "local": "4847360587ddf431ec40b5f43a1f1ccd2aff0945ad231b85a7d15b628dab03aa",
@@ -553,6 +525,7 @@
       }
     },
     "custom-Feet": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "739bd02eadcc064e866c43d7f242b7063e347060882ffe1844898330aee65480",
       "files": 158,
       "local": "739bd02eadcc064e866c43d7f242b7063e347060882ffe1844898330aee65480",
@@ -631,6 +604,7 @@
       }
     },
     "custom-Full": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "8e30633adc4425b83d2205de2ec2f1c61bb1bcdf730b24da858efc5863f84fef",
       "files": 158,
       "local": "8e30633adc4425b83d2205de2ec2f1c61bb1bcdf730b24da858efc5863f84fef",
@@ -709,6 +683,7 @@
       }
     },
     "custom-Head": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "8fd196443869d2d31a762dc364b524fed50a8173fc4980d14cecdbffe16fd60e",
       "files": 158,
       "local": "8fd196443869d2d31a762dc364b524fed50a8173fc4980d14cecdbffe16fd60e",
@@ -787,6 +762,7 @@
       }
     },
     "custom-Map": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "4a7684ac60ef4cf514f264198baed03e246e714dc0de78c681afe69ea47d953f",
       "files": 153,
       "local": "4a7684ac60ef4cf514f264198baed03e246e714dc0de78c681afe69ea47d953f",
@@ -865,6 +841,7 @@
       }
     },
     "custom-names": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "83bd769950f4e6712bbfd6b318ce086cd4a6e427afb601c47f654e72fd7c9213",
       "files": 158,
       "local": "83bd769950f4e6712bbfd6b318ce086cd4a6e427afb601c47f654e72fd7c9213",
@@ -891,6 +868,7 @@
       }
     },
     "custom-navigation": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "5962d229a0df58a5feb49d7af1c3a6f62e9f1ebbff22e169a724d477663416f9",
       "files": 136,
       "local": "5962d229a0df58a5feb49d7af1c3a6f62e9f1ebbff22e169a724d477663416f9",
@@ -904,6 +882,7 @@
       }
     },
     "diagnostics-only": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "7497927f319f38e6d251f5b6b194e8e8ac46fc708eb12ce0ec3e51e59e257147",
       "files": 131,
       "local": "7497927f319f38e6d251f5b6b194e8e8ac46fc708eb12ce0ec3e51e59e257147",
@@ -918,9 +897,9 @@
       }
     },
     "editor-standard-Feet": {
-      "exe": "640f604a3bedfeb1642d2eece6a241e0ce2e7ad31e8acdc681199e468789abd0",
+      "exe": "653c339917d7893937eff5c2f8465be705172e885ab416ae411a6a3c0d2ac15c",
       "files": 158,
-      "local": "640f604a3bedfeb1642d2eece6a241e0ce2e7ad31e8acdc681199e468789abd0",
+      "local": "653c339917d7893937eff5c2f8465be705172e885ab416ae411a6a3c0d2ac15c",
       "playerFiles": 0,
       "profile": {
         "contentScale": 80,
@@ -930,9 +909,9 @@
       }
     },
     "editor-standard-Full": {
-      "exe": "ba01aae0fecb972750ff4246d592c85350fc3be33db24d61ef133ea200d8f8d6",
+      "exe": "77a02662d2f78e120c0a1c3bd8d2be1aaa6ba94bf64e3eee43c6a9749cdcd5c0",
       "files": 158,
-      "local": "ba01aae0fecb972750ff4246d592c85350fc3be33db24d61ef133ea200d8f8d6",
+      "local": "77a02662d2f78e120c0a1c3bd8d2be1aaa6ba94bf64e3eee43c6a9749cdcd5c0",
       "playerFiles": 0,
       "profile": {
         "contentScale": 80,
@@ -942,9 +921,9 @@
       }
     },
     "editor-standard-Head": {
-      "exe": "476cef26079d8893e9feb592aa87fba4c9388524d22b1519e3fe5e6e4e43053d",
+      "exe": "fa541f345b1b67d6356c0c7229e9b36ad47ef4adeca74486dae9779afc88acbe",
       "files": 158,
-      "local": "476cef26079d8893e9feb592aa87fba4c9388524d22b1519e3fe5e6e4e43053d",
+      "local": "fa541f345b1b67d6356c0c7229e9b36ad47ef4adeca74486dae9779afc88acbe",
       "playerFiles": 0,
       "profile": {
         "contentScale": 80,
@@ -954,9 +933,9 @@
       }
     },
     "editor-standard-Map": {
-      "exe": "e06dd89a8a5a3e6db9550e8c229600ada2604c9685cdf5d3879dfa519b626404",
+      "exe": "3e24f12d1b764f0ae3f97a1783283894bde9b2111ae7f119382257fd6b9e88d0",
       "files": 153,
-      "local": "e06dd89a8a5a3e6db9550e8c229600ada2604c9685cdf5d3879dfa519b626404",
+      "local": "3e24f12d1b764f0ae3f97a1783283894bde9b2111ae7f119382257fd6b9e88d0",
       "playerFiles": 0,
       "profile": {
         "contentScale": 80,
@@ -966,6 +945,7 @@
       }
     },
     "filtered": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "18f4a4c627ac3908481f601adaeefd90e8dd46a3cacca4b23f95eb1a8642b7c2",
       "files": 158,
       "local": "18f4a4c627ac3908481f601adaeefd90e8dd46a3cacca4b23f95eb1a8642b7c2",
@@ -979,6 +959,7 @@
       }
     },
     "history-only-map": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "28b14235696d3da3fac4b96bacce11fa62e03302cd2032723a9b8abfda8ec101",
       "files": 153,
       "local": "28b14235696d3da3fac4b96bacce11fa62e03302cd2032723a9b8abfda8ec101",
@@ -990,6 +971,7 @@
       }
     },
     "legacy-map": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "8fe8375e39663a6b66b338d35a6ebde006fa543a09d70b0c1cbae3338e8d9406",
       "files": 153,
       "local": "8fe8375e39663a6b66b338d35a6ebde006fa543a09d70b0c1cbae3338e8d9406",
@@ -1001,6 +983,7 @@
       }
     },
     "long-names": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "42438b029accea5f262be6bc2a57fc0ee61dff23d154eb9a5c21f0f58c0fd4bb",
       "files": 158,
       "local": "42438b029accea5f262be6bc2a57fc0ee61dff23d154eb9a5c21f0f58c0fd4bb",
@@ -1034,6 +1017,7 @@
       }
     },
     "monsters-only-Feet": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "0fc731d5b8987a3b73a43e494e1722e68672805c9776fc3651e0108b0a34b131",
       "files": 29,
       "local": "0fc731d5b8987a3b73a43e494e1722e68672805c9776fc3651e0108b0a34b131",
@@ -1046,6 +1030,7 @@
       }
     },
     "monsters-only-Full": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "0fc731d5b8987a3b73a43e494e1722e68672805c9776fc3651e0108b0a34b131",
       "files": 29,
       "local": "0fc731d5b8987a3b73a43e494e1722e68672805c9776fc3651e0108b0a34b131",
@@ -1058,6 +1043,7 @@
       }
     },
     "monsters-only-Head": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "0fc731d5b8987a3b73a43e494e1722e68672805c9776fc3651e0108b0a34b131",
       "files": 29,
       "local": "0fc731d5b8987a3b73a43e494e1722e68672805c9776fc3651e0108b0a34b131",
@@ -1070,6 +1056,7 @@
       }
     },
     "monsters-only-Map": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "b1aabd6a8d830e98246028d93534cbfd11f36e043cfae98ade7d45c1122f716c",
       "files": 29,
       "local": "b1aabd6a8d830e98246028d93534cbfd11f36e043cfae98ade7d45c1122f716c",
@@ -1082,6 +1069,7 @@
       }
     },
     "no-cache": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "205d4971e70e6dc44d28857db43fffc4c2b1fe0738b50c6e4cdffe019e82256e",
       "files": 158,
       "local": "205d4971e70e6dc44d28857db43fffc4c2b1fe0738b50c6e4cdffe019e82256e",
@@ -1091,6 +1079,7 @@
       }
     },
     "no-monsters-Feet": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "4208be06c9b15fa39bec35105dbb70f8ebb18b09678d9a1e38b8e18737fccd55",
       "files": 136,
       "local": "4208be06c9b15fa39bec35105dbb70f8ebb18b09678d9a1e38b8e18737fccd55",
@@ -1101,6 +1090,7 @@
       }
     },
     "no-monsters-Full": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "7d0f833d82d458d04229925e6f6d1224c5597370a45fc7db28c4f0ccca32a6cc",
       "files": 136,
       "local": "7d0f833d82d458d04229925e6f6d1224c5597370a45fc7db28c4f0ccca32a6cc",
@@ -1111,6 +1101,7 @@
       }
     },
     "no-monsters-Head": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "7716960c219c51058a98806404d5c43185096159bbf8bcedb29376862ea544eb",
       "files": 136,
       "local": "7716960c219c51058a98806404d5c43185096159bbf8bcedb29376862ea544eb",
@@ -1121,6 +1112,7 @@
       }
     },
     "no-monsters-Map": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "2f6662304732d74cf8aafda75bae984c91d6e9237cfde5684179a9802f36f9ee",
       "files": 131,
       "local": "2f6662304732d74cf8aafda75bae984c91d6e9237cfde5684179a9802f36f9ee",
@@ -1131,6 +1123,7 @@
       }
     },
     "only-bosses-map": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "986f549a829bd55b451abc930c525c0a68fc50d813d5d293ac42d6e833b67e1a",
       "files": 137,
       "local": "986f549a829bd55b451abc930c525c0a68fc50d813d5d293ac42d6e833b67e1a",
@@ -1147,6 +1140,7 @@
       }
     },
     "only-elite": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "0325e4e679a88eeb3cf806a7aef392176ac23d29a5e9b8772eeca95950c72f31",
       "files": 150,
       "local": "0325e4e679a88eeb3cf806a7aef392176ac23d29a5e9b8772eeca95950c72f31",
@@ -1163,6 +1157,7 @@
       }
     },
     "only-names": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "47b4117b5db53bf4557d1faa9df167fcde52317a92cfeb1dd56fe680c84d6f41",
       "files": 142,
       "local": "47b4117b5db53bf4557d1faa9df167fcde52317a92cfeb1dd56fe680c84d6f41",
@@ -1179,6 +1174,7 @@
       }
     },
     "only-positions": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "8f8936911c737a525a1250a9eadd2b47fcabb2b660315d2e7405d7357bd29575",
       "files": 155,
       "local": "8f8936911c737a525a1250a9eadd2b47fcabb2b660315d2e7405d7357bd29575",
@@ -1194,6 +1190,7 @@
       }
     },
     "positions-head": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "5368d793ff21b30e2d51e9600268d50bfd34f5eb4f0d52144451304d15adf947",
       "files": 158,
       "local": "5368d793ff21b30e2d51e9600268d50bfd34f5eb4f0d52144451304d15adf947",
@@ -1209,6 +1206,7 @@
       }
     },
     "positions-lightning": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "6fe90c0db9362d7a18be0c7fb3b9327af78fb6001b84c8a004be25d537da1078",
       "files": 155,
       "local": "6fe90c0db9362d7a18be0c7fb3b9327af78fb6001b84c8a004be25d537da1078",
@@ -1225,6 +1223,7 @@
       }
     },
     "positions-map": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "b486c8cd9e9db429d13dbe818d6fb4f27ac2d2c1bb1565294f7771d6a0da5d42",
       "files": 153,
       "local": "b486c8cd9e9db429d13dbe818d6fb4f27ac2d2c1bb1565294f7771d6a0da5d42",
@@ -1240,6 +1239,7 @@
       }
     },
     "signal-tints": {
+      "baselineExe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
       "exe": "b34fb0a61f6ea0a2bf21f66a520a8887d043fa803bb45103b23186e69bef9d1f",
       "files": 158,
       "local": "b34fb0a61f6ea0a2bf21f66a520a8887d043fa803bb45103b23186e69bef9d1f",
@@ -1259,6 +1259,7 @@
       }
     }
   },
-  "exe": "db9223c7d91f408d5b3434ba731d3fdd2555fd3adf1fe527e0e5794d0b727acd",
+  "exe": "1c0177330f73d73128c8552bcdef76e4064c74802f8f488ac8f25da84f06bcb4",
+  "scope": "4.0.0 navigation preset refresh. The 12 ZIP exports, 4 editor-standard exports and default Full were compared with this EXE. Other custom checks retain the original 4.0.0 baseline and are identified by baselineExe.",
   "seed": 95039
 }

@@ -4,6 +4,8 @@ from pathlib import Path
 import json
 import re
 
+from scripts.wayfinder.core.captions import NAMED_BOSSES, omitted_words
+
 HERE = Path(__file__).resolve().parent
 ASSETS = HERE / "assets"
 UI = HERE / "ui"
@@ -64,6 +66,7 @@ def assemble(mode, labels, widths, markers, font, table_bytes, glyphs, *, compac
         defs.extend([f"#define FONT_OFFSET {table_bytes}u", f"#define HD_FONT_OFFSET {hd_offset}u",
                      "#define INK_W TILE_X", "#define INK_H TILE_Y"])
     params = {
+        "OMITTED": omitted_words(NAMED_BOSSES),
         "MAP": int(is_map), "PANEL": int(panel), "COMPACT": int(panel),
         "PANEL_Y": "0.347000" if mode == "Head" else "0.597000",
         "GLYPHS": glyphs, "ROWS": len(art) // 16,

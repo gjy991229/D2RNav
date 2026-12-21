@@ -13,7 +13,7 @@
 #define BOSS_NAMES 1
 #define DANGER_NAMES 1
 #define SHOW_LINE 1
-static const uint omitted[6]={0u,0u,0u,0u,738385920u,64u};
+static const uint omitted[6]={@OMITTED@};
 bool skipID(uint id){return (omitted[min(id/32,5)]&(1u<<(id%32)))!=0;}
 #define CUSTOM_UI 1
 #define MAP_MODE @MAP@

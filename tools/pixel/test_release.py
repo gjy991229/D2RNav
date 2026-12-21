@@ -41,6 +41,10 @@ class PixelRelease(unittest.TestCase):
                     self.assertIn(f"#define PANEL_MODE {int(mode in ('Head','Feet'))}", src)
                     self.assertIn(f"prismRows[{len(art)//16}]", src)
                     self.assertIn("#define COW_CACHE 1", src)
+                    words = src.split("static const uint omitted[6]={", 1)[1].split("};", 1)[0]
+                    mask = [int(word.removesuffix("u")) for word in words.split(",")]
+                    hidden = [i for i in range(173) if mask[i // 32] & (1 << (i % 32))]
+                    self.assertEqual(hidden, [141, 142, 143, 145, 166])
                     self.assertIn("1.00f*scale-abs(length(d)-4.4f*scale)", src)
                     self.assertIn("coverageCell(px,fixedFarm)", src)
                     self.assertNotIn("unitsFont(", src)
