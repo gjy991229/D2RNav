@@ -183,20 +183,19 @@ void regular(float2 xy,uint mask){
 groupshared uint sortN;
 #include "history.hlsli"
 #include "cow.hlsli"
-void fallbackDot(uint key,float2 player,bool farm){
+void fallbackDot(uint key,float2 player){
  if(key==NIL)return;
  uint id=key&2047u;
  uint tag=unitTag(id);
- bool observedCow=farm&&cowType(tag);
- if(observedCow)InterlockedOr(COW_HERE,1u);
- regular(screenDelta(worldXZ(lights[unitOffset(id)].xyz)-player),getMask(actorInfo(tag))|(observedCow?64u:0u));
+ // Dropped titles still draw a live dot, without the ordinary cow history bit.
+ regular(screenDelta(worldXZ(lights[unitOffset(id)].xyz)-player),getMask(actorInfo(tag)));
 }
-void insertKey(uint key,float2 player,bool farm){
+void insertKey(uint key,float2 player){
   [loop]for(uint b=0;b<32;b++){
    uint old;InterlockedMin(picks[b],key,old);
    key=max(key,old);if(key==NIL)break;
   }
-  fallbackDot(key,player,farm);
+  fallbackDot(key,player);
 }
 void header(uint flags){
  RESULT(144+7)=asuint(cam[21].x);
@@ -359,12 +358,12 @@ void solve(uint lane){
   // The root lookup has finished; reuse its scratch for the sort.
   uint slot;InterlockedAdd(sortN,1u,slot);
   if(slot<256u){arena[4096+128u+slot]=key;continue;}
-  insertKey(key,player,farm);
+  insertKey(key,player);
  }
  GroupMemoryBarrierWithGroupSync();
  if(sortN>256u){
   // Preserve the previous unbounded candidate path for dense groups.
-  [loop]for(uint v=lane;v<256u;v+=128u)insertKey(arena[4096+128u+v],player,farm);
+  [loop]for(uint v=lane;v<256u;v+=128u)insertKey(arena[4096+128u+v],player);
  }else{
   [loop]for(uint i=lane;i<sortN;i+=128u){
    uint key=arena[4096+128u+i],r=0u;
@@ -372,7 +371,7 @@ void solve(uint lane){
     [unroll]for(uint e=0u;e<16u;e++)r+=uint(q+e<sortN && arena[4096+128u+q+e]<key);
    }
    if(r<32u){picks[r]=key;continue;}
-   fallbackDot(key,player,farm);
+   fallbackDot(key,player);
   }
  }
  GroupMemoryBarrierWithGroupSync();
@@ -500,13 +499,6 @@ void solve(uint lane){
  if(lane<32 && picks[lane&31]!=NIL){
   uint2 uv=uint2(round((points[lane]+float2(448,256))*4.));
   saveAffixes(lane,uv,player);
-  if(farm){
-   uint e=cowSpecial(uv.x|(uv.y<<12u),(profiles[lane]>>14u)&127u);
-   if(e){
-    InterlockedOr(COW_HERE,1u);
-    InterlockedXor(RESULT(144+84),cowHash(e,1032u+lane));
-   }
-  }
   if(!kinds[lane])RESULT(160+lane)=uv.x|(uv.y<<12)|(TITLE_NAMES(lane)<<24);
  }
  GroupMemoryBarrierWithGroupSync();
@@ -563,7 +555,7 @@ void solve(uint lane){
   RESULT(160+a)=uv.x|(uv.y<<12)|(TITLE_NAMES(a)<<24)|(place<<29);
 
  }
- if(farm){commitParked(cnt);cowCommit(player);}
+ if(farm)cowCommit(player);
  RESULT(144)=min(nreg,ext?1024u:512u);
  RESULT(145)=cnt;
  RESULT(146)=micro?0x505216u:0u;

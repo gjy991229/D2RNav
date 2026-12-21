@@ -14,12 +14,12 @@ from tools.pixel.release import (
     COMPUTE, DEFAULT_OUT, PREFIX, SHADERS, SHARED, UI_NAME, VERSION, files_for, tree_hash,
 )
 
-# User-tested Map geometry, Pixel1024 compute and isolated brighter-ring edit.
+# Bright-ring Map with ordinary cow history and live-only elite markers.
 REFERENCE = {
     "vs_ui_v.bin": "00212d8adcc1f8a30fa4fe3228c6906109686bd52a3fbb5f2fe98a947fcc3325",
     "ps_global_attenuation_p.bin": "b0e5c9776a28c7d5916d977fe19cf03958f2bc8fc26517a0aaf6fc8448f1586e",
-    "cs_light_bin_c.bin": "27322a671e912576157dd1d687af936532c60d7a173cb57f66f74b48a1efd0c9",
-    "cs_light_grid_c.bin": "55481fdb5ef2688129e08e32d02108e8899b2dec3b0d49d81fa68ebb6b287a76",
+    "cs_light_bin_c.bin": "d05499c53bedb196090b77fe06fcb149343004b3e38be400dfc2b2ea38d4866c",
+    "cs_light_grid_c.bin": "02a620a0f398768cab9b39661f124d6c1355a78bff3d9c78b708acdb3999cc02",
     "ps_ui_p.bin": "2d12908b9750800f88dc74ca2efc85887af1e8900e39bd61b8b21a097c117774",
 }
 

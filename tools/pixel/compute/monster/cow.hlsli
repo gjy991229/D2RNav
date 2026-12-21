@@ -37,10 +37,9 @@ uint cowSeal(uint tick,uint clock,uint2 hero,uint oldest,uint count,uint digest)
  return cowHash(tick^clock^oldest*31u^count,hero.x)^cowHash(digest,hero.y)^session();
 }
 // Only entered with <=512 roots. Reuse unused native offset words
-// 3456..3999 for 512 dots + 32 specials. Signal matching has retired cells 994..1023.
+// 3456..3999 for the first 544 dots, then 512..991 for up to 480 more. Signal matching has retired cells 994..1023.
 #define COW_OCC(i) cells[994u+(i)]
 #define COW_DEPART cells[1000]
-#define COW_DOTS cells[1001]
 #define COW_BATCHES cells[998]
 #define COW_MERGE cells[999]
 #define COW_PREVIOUS cells[1002]
@@ -51,11 +50,6 @@ uint cowSeal(uint tick,uint clock,uint2 hero,uint oldest,uint count,uint digest)
 #define COW_HERE cells[1007]
 #define COW_STAMP(i) cells[1008u+(i)]
 bool cowType(uint tag){return tag==80u||tag==87u;}
-// Only the position survives unloading. Exclude label placement, name
-// and affix data, which are still finalized after the history seal.
-uint cowSpecial(uint pos,uint tag){
- return cowType(tag)?0x40000000u|(pos&0x007fffffu):0u;
-}
 uint cowCell(float2 p){
  uint2 c=uint2(p*(1.f/80.f));
  return c.x+10u*c.y;
@@ -76,17 +70,11 @@ bool cowOverlap(float2 p,uint n){
  }
  return false;
 }
-// Park a departing special in unused live-title slots, beyond M1. It is not
-// visible, cannot become an affix source, and never displaces a live record.
-groupshared uint2 parkedCow[32];
-uint parkedSeal(uint pos,uint state,uint tick){
- return cowHash(pos^session(),tick^state)&0xffff0000u;
-}
-uint cowCandidate(uint e,float2 before,float2 hero,uint n,bool special,uint slotIndex,uint state){
+uint cowCandidate(uint e,float2 before,float2 hero,uint n){
  if(!(e&0xc0000000u))return 0u;
  bool old=(e>>31u)!=0u;
  float2 p=cowPosition(e);
- if(!old&&!state){
+ if(!old){
   float2 d=.25f*float2(e&4095u,(e>>12u)&2047u)-float2(448,256);
   p=before+float2(d.y+.5f*d.x,d.y-.5f*d.x)/1.6f;
  }
@@ -98,28 +86,6 @@ uint cowCandidate(uint e,float2 before,float2 hero,uint n,bool special,uint slot
  if(all(abs(screenDelta(p-hero))<=float2(428,252))){
   float2 gap=abs(p-hero);
   float range=max(gap.x,gap.y);
-  // A special may unload one teleport earlier than the rest of the room.
-  // Keep only on a departure, never over an observed live unit.
-  if(special){
-   // Live roots at this position always win. A neighbour elsewhere in the
-   // same 80-unit cell can keep it hidden, but cannot immediately erase it.
-   if(cowOverlap(p,n))return 0u;
-   float2 prior=abs(before-p);
-   uint initial=state?(state>>6u):uint(round(max(prior.x,prior.y)));
-   uint age=state&63u;
-   uint cell=cowCell(p);
-   bool seen=(COW_OCC(cell>>5u)&(1u<<(cell&31u)))!=0u;
-   bool moved=range>=float(initial)+7.5 && range>=max(prior.x,prior.y)-.25;
-   if(seen||range<28.f||(!moved&&range<=160.f)){
-    if(age<32u && range>=float(initial)-4.f){
-     uint pos=q.x|(q.y<<14u)|0x40000000u;
-     parkedCow[slotIndex&31u]=uint2(pos,(min(initial,1023u)<<6u)|(age+1u));
-    }
-    return 0u;
-   }
-   InterlockedOr(COW_BATCHES,256u);
-   return q.x|(q.y<<14u)|0x40000000u;
-  }
   if(range<=64.f){
    if(!old||range<28.f)return 0u;
    float2 prev=abs(before-p);
@@ -152,7 +118,6 @@ uint cowCandidate(uint e,float2 before,float2 hero,uint n,bool special,uint slot
  return q.x|(q.y<<14u)|0x40000000u;
 }
 void cowPrepare(uint lane,uint n,float2 player){
- if(lane<32u)parkedCow[lane]=0u;
  if(lane<14u)cells[994u+lane]=0u;
  if(lane<8u)COW_STAMP(lane)=priorWord(cowStampWord(lane));
  GroupMemoryBarrierWithGroupSync();
@@ -168,8 +133,8 @@ void cowPrepare(uint lane,uint n,float2 player){
      priorWord(111u)==0x4d570402u&&priorWord(3u)==session()&&
      priorWord(1u)<=32u&&cowStorageFits(oldHero)&&priorWord(85u)==
      cowSeal(tick-1u,priorWord(6u),asuint(oldHero),first,count,priorWord(84u)^depart)){
-   COW_DOTS=count;
-   COW_PREVIOUS=count+((priorWord(1u)<32u && priorWord(47u)!=0u)?32u:priorWord(1u));
+   // Only ordinary dots can become history. Title records are live-only.
+   COW_PREVIOUS=count;
    if(any(abs(player-oldHero)>=12.f)){
     uint2 origin=uint2(round(max(oldHero-cowBase,0.f)*16.f));
     COW_DEPART=0x70000000u|origin.x|(origin.y<<14u);
@@ -193,22 +158,9 @@ void cowPrepare(uint lane,uint n,float2 player){
  GroupMemoryBarrierWithGroupSync();
  uint h=lane<8u?cowHash(COW_STAMP(lane&7u),1024u+lane):0u;
  [loop]for(uint i=lane;i<COW_PREVIOUS;i+=128u){
-  uint e,state=0u;
-  if(i<COW_DOTS){
-   e=priorWord(i>=368u&&(priorWord(82u)&cowMapIndex)?896u+i-368u:376u+i);
-   h^=cowHash(e,i);
-  }else{
-   uint s=i-COW_DOTS;
-   uint pos=priorWord(16u+s),info=priorWord(48u+s);
-   if(s<priorWord(1u)){
-    e=cowSpecial(pos,(info>>14u)&127u);
-    if(e)h^=cowHash(e,1032u+s);
-   }else{
-    state=info&65535u;
-    e=((pos>>28)==4u && (state&63u) && (info>>16u)==(parkedSeal(pos,state,tick-1u)>>16u))?pos:0u;
-   }
-  }
-  arena[i<544u?3456u+i:512u+(i-544u)]=cowCandidate(e,oldHero-cowBase,player-cowBase,n,i>=COW_DOTS,i-COW_DOTS,state);
+  uint e=priorWord(i>=368u&&(priorWord(82u)&cowMapIndex)?896u+i-368u:376u+i);
+  h^=cowHash(e,i);
+  arena[i<544u?3456u+i:512u+(i-544u)]=cowCandidate(e,oldHero-cowBase,player-cowBase,n);
  }
  InterlockedXor(COW_DIGEST,h);
  // The caller fences before retiring the spatial hash.
@@ -278,18 +230,4 @@ void cowCommit(float2 player){
  if(!COW_HERE&&!COW_TOTAL)COW_DEPART=0u;
  RESULT(144+895)=COW_DEPART;
  RESULT(144+85)=cowSeal(env[49].z,env[2].w,asuint(player),RESULT(144+83),count,h^COW_DEPART);
-}
-
-// Commit only after verifying the original packet and allocating live slots.
-void commitParked(uint live){
- if(!COW_PREVIOUS||COW_DIGEST!=priorWord(84u))return;
- uint tail=32u;
- [loop]for(uint i=0;i<32u&&tail>live;i++){
-  uint2 w=parkedCow[i];
-  if(!w.x)continue;
-  --tail;
-  RESULT(160u+tail)=w.x;
-  RESULT(192u+tail)=w.y|parkedSeal(w.x,w.y,env[49].z);
-  COW_HERE=1u;
- }
 }
