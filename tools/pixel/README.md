@@ -1,0 +1,35 @@
+# Pixel1024 四模式发布候选
+
+目标游戏版本为 3.4.95039。构建沿用根目录 VERSION、标准目录 D2RNav/D2RNav.mpq、存档路径 ../ 和启动参数 `-mod D2RNav -txt`。这是独立的本地构建入口，不会修改编辑器、已有发行包或游戏安装。四种包使用同一模组名，安装时只选一份，切换时避免旧模式的 HUD 文件残留。
+
+| 模式 | 导航位置 | 关闭地图时 | 文件数 |
+|---|---|---|---:|
+| Map | 中央或左、右小地图 | 同时隐藏怪物和导航 | 153 |
+| Full | HUD 屏幕方向和边缘 | 保留导航 | 158 |
+| Head | 角色上方，Y 为 0.347 | 保留导航 | 158 |
+| Feet | 角色下方，Y 为 0.597 | 保留导航 | 158 |
+
+四种模式均包含原版图标投影、实时怪物、免疫和词缀、1024 个共用位置槽及亮紫色历史圈。牛王与王冠怪分批离开时，位置可在空闲标签槽暂存至多 32 个更新帧。实时点优先，超容量时无法保证所有历史点都能保留。正常定位不显示状态码，异常保留红点。所有包都不覆盖 automap 图集和最终合成，不增加游戏绘制命令。
+
+## 本地复建
+
+使用 Windows x64、Python 3.12、Windows SDK 10.0.26100.0 及系统 D3DCompiler。在仓库根目录运行以下命令。构建工具默认从 artifacts/grid/studio 读取已有的 shader_tool.exe 及配套 DLL，原版着色器来自 artifacts/vfx-stock-95039/native。可通过 `--assembler` 与 `--native` 改用本机其他目录。需要 95039 的 cs_light_bin_c.bin、cs_light_grid_c.bin、ps_global_attenuation_p.bin、vs_ui_v.bin 和 ps_ui_p.bin。原版文件和构建程序不包含在本目录内。
+
+```powershell
+python -B -m unittest tools.pixel.test_release
+python -B -m tools.pixel.release --jobs 3
+python -B -m tools.pixel.verify
+```
+
+默认输出到 artifacts/pixel-95039，编译和验收可使用相同的 `--out` 指向新的临时目录。shaders 内有各语言、各模式展开后的 ui.hlsl，packages 内有 zhCN、enUS、koKR 各 4 个 ZIP、manifest.json 和 SHA256SUMS。验收会核对输入、目录结构、压缩包内容、着色器签名和简中 Map 的固定基线。改动基线时应先复测，再更新 [verify.py](verify.py) 的指纹。
+
+## 给编辑器适配者
+
+- [profiles.py](profiles.py) 的 `source(language, mode)` 返回标准预设的像素源码和 b7 图形字节。自定义构建可使用 `assemble` 传入对应的导航字形、宽度和怪物图形。当前目录提供标准预设，不实现桌面配置界面。界面比例、样式和模式定义在 [settings.hlsli](ui/settings.hlsli) 中。
+- [geometry.hlsl](ui/geometry.hlsl) 是四模式共享的顶点程序，仅使用 B0。应与 [overlay.hlsl](ui/overlay.hlsl) 和 [link.py](link.py) 成套接入。保留 SV_Position 与 TEXCOORD0、1、2，通过原版纹理采样路径还原非目标 UI。只在 1、2、4 号像素变体挂接覆盖层。更换着色器时必须一同更新顶点程序及像素程序。
+- [transport.hlsli](ui/transport.hlsli) 校验 T44 和 T48，按帧选择 BIN 或 Grid。牛场混合状态 M82 的第 16 位同时决定两个来源各自的覆盖坐标，预筛选与精绘必须保持一致。[markers.hlsli](ui/markers.hlsli) 使用相同的空间索引，保留屏幕边缘的历史圈。
+- [compute/build.py](compute/build.py) 生成按语言复用的两份计算程序。compute/runtime 固定此候选依赖的导航变更，共用的种子表、目标配置和底层工具继续取自 scripts/wayfinder。不要把旧的计算程序、旧帧格式或其他模式的宽度表混入成品。
+- [release.py](release.py) 的 `files_for` 给出每个模式的文件集合。公共 147 项资源按 assets/common.json 校验，信号资源单独固定在 assets/signals.zip。Full、Head、Feet 额外使用两张 HUD 字体图集和三份布局。Head、Feet 采用半高面板。Map 使用内嵌字体，韩文按非透明范围压紧字形，保留原始基线与字符间距。
+- [assets](assets) 内每种语言的 labels.bin 是起始表和每像素两位的导航字体，double.bin 是 HUD 的双倍字体数据，markers.bin 提供怪物图标和文字，layout.json 中记录表长和 21 个怪物标题的占位宽度。导航标签表、字体与计算端尺寸必须一起更新。
+
+发布前仍需实机确认中央、左上、右上地图，键鼠和手柄，开关地图及分辨率变化，普通菜单字体，牛场远距离、分批卸载和返场。离线编译、管线创建和回放不等于上述实机验收。
