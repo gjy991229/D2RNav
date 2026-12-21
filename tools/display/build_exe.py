@@ -102,6 +102,7 @@ def resources(folder):
         {"renderer/" + name: folder / name for name in ("app.ico", "NOTICE.txt")}
     )
     for key in (
+        "VERSION",
         "config/locales/zhCN.json",
         "config/locales/sgCN.json",
         "tools/display/translation_keys.json",
@@ -116,7 +117,9 @@ def resources(folder):
             raise FileNotFoundError(f"先运行 python -m tools.grid.bundle，缺少 {path}")
     with zipfile.ZipFile(source / "render.zip") as archive:
         required = {
-            "bin_sizes", "bin_full.ll", "bin_only.ll",
+            "pixel/ui/settings.hlsli", "mod/data/hd/shaders/vs_ui_v.bin",
+            "bin_sizes", "bin_full.ll", "bin_only.ll", "grid_full.ll",
+            "position/data/global/excel/monstats.txt", "position/data/global/excel/base/monstats.txt",
             "bin_navigation.bin", "grid_navigation.bin", "ga_navigation.bin",
         }
         if required.difference(archive.namelist()):
@@ -148,9 +151,17 @@ def audit(binary, resources):
         "tkinter",
         "PIL.ImageTk",
         "scripts.wayfinder.mod_metadata",
+        "scripts.wayfinder.core.captions",
         "tools.bin_full.compute.portable",
         "tools.bin_full.ui.build",
         "tools.bin_full.ui.modes",
+        "tools.bin_full.ui.units",
+        "tools.display.monster_labels",
+        "tools.display.advanced",
+        "tools.display.settings_canvas",
+        "tools.display.pixel_editor",
+        "tools.pixel.profiles",
+        "tools.pixel.link",
         "concurrent.futures.thread",
     }
     if required - modules:

@@ -19,7 +19,7 @@ bool lavaInside(int2 p,int4 city){
  return inside(p,city.xy+40,city.zw-80);
 }
 void calibrateHell(){
- riverPin=0;riverOnly=false;
+ riverPin=0;
  int2 door=0,lava=0;
  if(fixKind>=317&&fixKind<=322){
   int2 tile=snapBase(landmark,int2(0,0),40);

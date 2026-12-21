@@ -145,7 +145,7 @@ void qualifyPair(uint j,uint k,float2 xy,float2 player){
  if(tag>=ACTORS)return;
  uint slot;InterlockedAdd(cells[511u],1u,slot);
  if(slot>=16u)return;
- uint name=(accessory[j>>3u]>>((j&7u)*4u))&7u;
+ uint name=(ACCESSORY(j>>3u)>>((j&7u)*4u))&7u;
  uint signature=(raw&0x1fffffu)|((raw&4096u)?(name<<21u):0u)|((raw>>6u)&0x1000000u);
  uint age=0u;
  uint lastHeader=priorWord(263u);
@@ -189,7 +189,7 @@ void saveAffixes(uint slot,uint2 uv,float2 player){
  RESULT(192u+slot)=meta;
  if((state&0x800000u)||seen!=3u||(raw&0x80000000u)||ncand>1024u||nroots>2048u)return;
  uint flags=(((state>>6u)&127u)+1u)|((raw>>23u)&128u);
- uint pos=uv.x|(uv.y<<12)|(spans[slot]<<24);
+ uint pos=uv.x|(uv.y<<12)|(TITLE_NAMES(slot)<<24);
  uint record=seal(pos,meta,flags,asuint(player),env[49].z,env[2].w);
  InterlockedOr(RESULT(232u+(slot>>1u)),record<<((slot&1u)*16u));
 }

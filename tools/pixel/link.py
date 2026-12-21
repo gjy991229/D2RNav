@@ -127,7 +127,8 @@ def compile_package(native, overlay, artwork, assembler, work):
         source = work / f"original{index}.cso"
         dest = work / f"ui{index}.cso"
         source.write_bytes(raw)
-        subprocess.run([assembler, "convert", source, dest, work], cwd=work, check=True)
+        subprocess.run([assembler, "convert", source, dest, work], cwd=work, check=True,
+                       creationflags=subprocess.CREATE_NO_WINDOW, timeout=90)
         binary = dest.read_bytes()
         if b"DXIL" not in dict(gl.chunks(binary)):
             raise ValueError(f"Invalid UI program {index}")

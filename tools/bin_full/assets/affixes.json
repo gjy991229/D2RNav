@@ -118,5 +118,98 @@
     "nwresist": {
       "*ID": "248"
     }
+  },
+  "positions": {
+    "monstats.txt": "6ef64d6a8bd52a777e9979c9d365fb2910a337e37a97cfffc2ce1211e0bb370a",
+    "base/monstats.txt": "74e34f0229c52a15d20d9e5209bc9c49f6563682d186f78778bc3e249b9bb4ac"
+  },
+  "stock": {
+    "sha256": {
+      "monstats": "8831fce35fc549a4849b13a1bd467eb34913f58b8269c0c1bbfa76aeabb6d32e",
+      "monstats2": "a5d0f396d7916299f0925ebfbe13fbf61f1ded6d4b0577fa861cca81bac04c92",
+      "base/monstats": "36c288db54b39c85739a514e6c74a88527c86aebb09ffb44afd18ad1b04a0ddb",
+      "base/monstats2": "b4a34ee28b05f11450b1d3cc02967f9bb935ec1ad32a767675da1e2da573fc59"
+    },
+    "clones": {
+      "quillrat6": "quillrat1",
+      "quillrat7": "quillrat1",
+      "quillrat8": "quillrat1",
+      "thornhulk5": "thornhulk1",
+      "slinger7": "slinger1",
+      "slinger9": "slinger1",
+      "cr_archer6": "cr_archer1",
+      "cr_archer7": "cr_archer1",
+      "blunderbore5": "blunderbore1",
+      "skmage_fire5": "skmage_fire1",
+      "skmage_ltng5": "skmage_ltng1",
+      "skmage_cold5": "skmage_cold1",
+      "pantherwoman5": "pantherwoman1",
+      "sandleaper6": "sandleaper1",
+      "wraith6": "wraith1",
+      "succubus6": "succubus1",
+      "succubuswitch6": "succubuswitch1",
+      "willowisp5": "willowisp1",
+      "fallen6": "fallen1",
+      "fallenshaman6": "fallenshaman1",
+      "skeleton6": "skeleton1",
+      "batdemon6": "batdemon1",
+      "bloodlord7": "bloodlord1",
+      "unraveler6": "unraveler1",
+      "zealot4": "zealot1",
+      "cantor5": "cantor1",
+      "sandmaggot6": "sandmaggot1",
+      "minion10": "minion1",
+      "megademon4": "megademon1",
+      "reanimatedhorde6": "reanimatedhorde1",
+      "uberdiablo": "diablo",
+      "megademon6": "megademon1",
+      "vampire9": "vampire1",
+      "suicideminion10": "suicideminion1"
+    },
+    "redirects": {
+      "ubermephisto": "mephisto",
+      "uberizual": "izual",
+      "uberandariel": "andariel",
+      "uberbaal": "baalcrab"
+    },
+    "light7": [
+      "fingermage1",
+      "fingermage2",
+      "fingermage3",
+      "evilhut"
+    ],
+    "rgb": {
+      "0,0,0": ["unraveler1", "radament"],
+      "0,60,255": ["skmage_cold1", "skmage_cold2", "skmage_cold3", "skmage_cold4"],
+      "100,190,255": ["flyingscimitar"],
+      "102,255,0": ["skmage_pois1", "skmage_pois2", "skmage_pois3", "skmage_pois4"],
+      "105,190,255": ["cantor1", "cantor2", "cantor3", "cantor4"],
+      "174,0,255": ["summoner"],
+      "201,255,95": ["sarcophagus"],
+      "230,168,255": [
+        "fallenshaman1", "fallenshaman2", "fallenshaman3", "fallenshaman4", "fallenshaman5",
+        "suicideminion1", "suicideminion2", "suicideminion3", "suicideminion4", "suicideminion5",
+        "suicideminion6", "suicideminion7", "suicideminion8"
+      ],
+      "250,0,0": [
+        "minionspawner1", "minionspawner2", "minionspawner3", "minionspawner4", "minionspawner5",
+        "minionspawner6", "minionspawner7", "minionspawner8", "imp1", "imp2", "imp3", "imp4", "imp5",
+        "catapult1", "catapult2", "catapult3", "catapult4", "frozenhorror1", "frozenhorror2",
+        "frozenhorror3", "frozenhorror4", "frozenhorror5", "bloodlord1", "bloodlord2", "bloodlord3",
+        "bloodlord4", "bloodlord5", "deathmauler1", "deathmauler2", "deathmauler3", "deathmauler4",
+        "deathmauler5"
+      ],
+      "255,0,0": [
+        "vampire4", "izual", "ancientbarb1", "ancientbarb2", "ancientbarb3", "uberizual", "colossal2",
+        "colossal1", "colossal3"
+      ],
+      "255,138,0": [
+        "vampire1", "vampire2", "vampire3", "vampire5", "skmage_fire1", "skmage_fire2", "skmage_fire3",
+        "skmage_fire4"
+      ],
+      "255,228,132": ["fingermage2"],
+      "255,255,150": ["evilhut"],
+      "255,90,0": ["fingermage1"]
+    }
   }
 }

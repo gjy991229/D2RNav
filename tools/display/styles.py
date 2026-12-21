@@ -9,7 +9,7 @@ HERE = (Path(sys._MEIPASS) / "tools/display" if getattr(sys, "frozen", False)
         else Path(__file__).resolve().parent)
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT))
-from scripts.wayfinder.core.captions import DEFAULT_LOCALE, WAYPOINT, compact_labels, labels, read_table
+from scripts.wayfinder.core.captions import DEFAULT_LOCALE, NAMED_BOSSES, WAYPOINT, compact_labels, labels, read_table
 import edge_bounds
 import typeface
 
@@ -52,7 +52,7 @@ GUTTER = 24
 TINTS = dict(normal="#85DEFF", boss="#FF7468", quest="#FFC440",
              waypoint="#A694FF", arrived="#17D475", background="#000000")
 # Only named boss destinations, never their containing floors.
-BOSSES = (141, 142, 143, 145, 154, 155, 157, 166, DEMO_BOSS)
+BOSSES = (*NAMED_BOSSES, DEMO_BOSS)
 QUEST_AREAS = (20, 25, 37, 94, 100, 102, 108, 131, 132)
 EDGE_DEFAULTS = dict(rangeX=100, rangeY=100, offsetX=0, offsetY=0)
 

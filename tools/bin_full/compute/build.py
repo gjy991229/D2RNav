@@ -28,6 +28,51 @@ BINDINGS = {"bin": (3, 0x120, 0, 0, 0x1008), "grid": (0xF0, 0x100, 0, 0, 0x40C)}
 LIGHT_BUFFERS = (1 << 10) | (1 << 12)
 
 
+def bin_tables(source):
+    """Reuse the canonical coefficients without a 56 KiB indexed constant in BIN."""
+    prefix, table = source.split("static const uint4 qrRows[3507]={")
+    # After the occupancy phase, primary rows end before 171 and guard
+    # rows begin at 192. Store the 21 rule rows in that gap in BIN only.
+    declaration = "lookup[1152],ruleInfo[21]"
+    rule_read = "ruleInfo[i>>2]"
+    occupied = {int(i) for i in re.findall(r"lookup\[(\d+)\]\s*=", prefix)}
+    lighting.require(declaration in prefix and rule_read in prefix
+                     and occupied.isdisjoint(range(171, 192)), "Town table layout changed")
+    prefix = prefix.replace(declaration, "lookup[1152]").replace(rule_read, "lookup[171+(i>>2)]")
+
+    def rule_index(match):
+        index = int(match[1])
+        lighting.require(index < 21, "Town rule overlaps guard observations")
+        return f"lookup[{171 + index}]"
+
+    prefix = re.sub(r"ruleInfo\[(\d+)\]", rule_index, prefix)
+    lighting.require("ruleInfo" not in prefix, "Unexpected town rule access")
+    values, loader = table.split("};", 1)
+    rows = re.findall(r"uint4\((?:\d+u,){3}\d+u\)", values)
+    spans = re.findall(r"if\(f==(\d+)\)\{at=(\d+);n=(\d+);\}", loader)
+    lighting.require(len(spans) == 8 and len(rows) == 3507, "Unexpected town tables")
+    # Keep the two halves in separate branches. One chain of early returns
+    # produced long jumps with live register clobbers on gfx1010. All lanes
+    # reach the existing group barrier after the stores, even in a short bank.
+    body = [prefix, "void loadTownQR(uint f,uint lane){", " [branch]if(f<4u){"]
+    offset = 0
+    for face, span in enumerate(spans):
+        f, start, count = map(int, span)
+        lighting.require(f == face and start == offset and 0 < count <= 896, "Invalid QR span")
+        if face == 4:
+            body.append(" }else{")
+        body.append(f" if(f=={face}){{")
+        for i in range(0, count, 32):
+            body.append(f"  if(lane=={i//32}){{")
+            for j in range(i, min(i + 32, count)):
+                body.append(f"   lookup[{256+j}]={rows[start+j]};")
+            body.append("  }")
+        body.append(" }")
+        offset += count
+    lighting.require(offset == len(rows), "Missing QR coefficients")
+    return "\n".join(body + [" }", "}", ""])
+
+
 def navigation():
     """Use the tracked Wayfinder tables, map code and configured target IDs."""
     nav = HERE / "nav"
@@ -38,6 +83,8 @@ def navigation():
             name = match[1]
             if name == "nav_targets.hlsli":
                 return core.targets()
+            if name == "seed/tables.hlsli":
+                return bin_tables((core.SOURCE / name).read_text(encoding="utf-8"))
             for directory in roots:
                 path = directory / name
                 if path.is_file():
@@ -92,6 +139,8 @@ def stage_ir(stage, native, sdk, work, *, nav_only=False, template=False):
     dxc = sdk / "dxc.exe"
     args = [dxc, "-T", "cs_6_0", "-E", "main", "-HV", "2021", "-O3", "-WX"]
     source = HERE / "monster/grid.hlsl"
+    if template and not nav_only:
+        args.append("-DMONSTER_LABEL_TEMPLATE")
     if stage == "bin":
         source = work / "producer.hlsl"
         program = (HERE / "producer.hlsl").read_text(encoding="utf-8")
@@ -128,9 +177,10 @@ def compile_stage(stage, stock, native, sdk, assembler, work, *, nav_only=False)
     final = dump(sdk / "dxc.exe", output)
     lighting.validate(final)
     lighting.require(lighting.resources(final) == lighting.resources(original), "Resource mismatch")
-    lighting.require("NumThreads=(8,4,4)" in final, "Unexpected group size")
+    planes = 16 if stage == "bin" else 4
+    lighting.require(f"NumThreads=(8,4,{planes})" in final, "Unexpected group size")
     if stage == "grid":
-        lighting.require(final.count("call void @dx.op.textureStore.f32(") == 8, "Grid store count")
+        lighting.require(final.count("call void @dx.op.textureStore.f32(") == 4, "Grid store count")
     else:
         lighting.require(not re.search(r"cbufferLoadLegacy.*i32 %", final), "Dynamic CB address")
     shared = shared_bytes(final)
@@ -142,9 +192,11 @@ def compile_stage(stage, stock, native, sdk, assembler, work, *, nav_only=False)
         dxil_sha256=sha256(code).hexdigest(),
         tgsm_bytes=shared,
         sfi0=hex(core.feature_mask(code)),
-        group=[8, 4, 4],
+        group=[8, 4, planes],
         binding=[hex(x) for x in BINDINGS[stage][:4]] + [hex(BINDINGS[stage][4] | LIGHT_BUFFERS)],
     )
+    if stage == "bin":
+        report["difficulty"] = "auto"
     return blob, code, report
 
 

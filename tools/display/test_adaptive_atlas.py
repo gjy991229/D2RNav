@@ -40,6 +40,23 @@ float4 main(float4 pixel:SV_Position) : SV_Target {
 
 
 class AdaptiveAtlasTests(unittest.TestCase):
+    def test_double_density_tiles(self):
+        names = [""] * typeface.LABEL_COUNT
+        names[1:4] = ["传送点", "jW i", "传送点"]
+        for mode in ("edge", "head"):
+            style = dict(font="yahei", fontSize=21)
+            w, h, glyphs, lines = adaptive._measure(names, style, mode)
+            data = adaptive.double_pixels(names, style, mode)
+            chars = list(dict.fromkeys(c for _, letters in lines for _, _, c in letters))
+            self.assertEqual(len(data), w*h*len(chars))
+            for i, char in enumerate(chars):
+                tile = data[i*w*h:(i+1)*w*h]
+                samples = bytes((v >> n) & 3 for v in tile for n in (0, 2, 4, 6))
+                image = Image.frombytes("L", (2*w, 2*h), samples)
+                original = Image.frombytes("L", (w, h), glyphs[char].ink)
+                self.assertNotEqual(image.tobytes(), original.resize(image.size, Image.Resampling.NEAREST).tobytes())
+                self.assertTrue(all(abs(a-2*b) <= 2 for a,b in zip(image.getbbox(), original.getbbox())))
+
     def test_proportional_metrics(self):
         names = styles.NAMES.copy()
         names[1:1+len(EXAMPLES)] = EXAMPLES

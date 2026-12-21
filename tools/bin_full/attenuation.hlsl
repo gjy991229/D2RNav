@@ -35,13 +35,16 @@ float main(float4 pos:SV_POSITION,float4 packed:TEXCOORD0):SV_Target{
  // Packed.x is rewritten to the stock attenuation result. v1.zw is the unscaled fullscreen UV.
  float original=packed.x;
  float2 slope=abs(float2(ddx(packed.z),ddy(packed.w)));
- uint2 p=uint2(pos.xy);
+ uint2 p=uint2(pos.xy)-uint2(64u,126u);
  uint tick=env[49].z;
- [branch]if(!all(slope>0.)||any(slope*float2(575.5,227.5)>1.)||p.x<64||p.x>574||p.y<126||p.y>226||((p.x|p.y)&1u)!=0)return original;
+ // Derivatives must precede every divergent return. Unsigned subtraction
+ // also rejects samples above or to the left of the carrier.
+ [branch]if(any(p>uint2(510u,100u))||((p.x|p.y)&1u)!=0||
+            !all(slope>0.)||any(slope*float2(575.5,227.5)>1.))return original;
 
- uint col=(p.x-64)>>1;
- uint i=((p.y-128)>>1)*256+col;
- bool header=p.y==126;
+ uint col=p.x>>1;
+ uint i=((p.y>>1)-1u)*256u+col;
+ bool header=p.y==0u;
  [branch]if(header?col>=128u:i>=12672u)return original;
  // Segment 1 carries monsters, segment 2 carries navigation.
  uint sid=1u+uint(header?col>=64u:i>=9568u);
@@ -58,9 +61,13 @@ float main(float4 pos:SV_POSITION,float4 packed:TEXCOORD0):SV_Target{
  uint stamp=0,pitch=0;
  bool root=false;
  [branch]if(ix<n && stride==4u && sb==1024u){
-   [branch]if(used(counts[ix])<=192u){
+   uint count=counts[ix];
+   [branch]if(used(count)<=192u){
+     // Block zero supplies the stamp and pitch. Check its other two
+     // fields here instead of fetching its complete header again.
      stamp=bins[ix].words[253];pitch=bins[ix].words[254];
-     if(pitch>=16u&&pitch<=65535u&&pitch<=n/2u)root=available(sid,0u,pitch,n,stamp);
+     root=pitch>=16u&&pitch<=65535u&&pitch<=n/2u&&
+          bins[ix].words[252]==0xb2010000u+256u*sid&&bins[ix].words[255]==count;
    }
  }
  uint bit=3u*j,w=bit>>5,shift=bit&31u;
@@ -68,7 +75,8 @@ float main(float4 pos:SV_POSITION,float4 packed:TEXCOORD0):SV_Target{
  [branch]if(header){
    uint mask=0,h4=0;
    [branch]if(root){
-    [loop]for(uint k=0;k<blockCount(sid);k++)mask|=uint(available(sid,k,pitch,n,stamp))<<k;
+    mask=1u;
+    [loop]for(uint k=1u;k<blockCount(sid);k++)mask|=uint(available(sid,k,pitch,n,stamp))<<k;
     if(mask==fullMask(sid)){
       uint last=tileOf(sid,blockCount(sid)-1u,pitch);
       h4=bins[last].words[sid==1u?249u:243u];
@@ -80,9 +88,11 @@ float main(float4 pos:SV_POSITION,float4 packed:TEXCOORD0):SV_Target{
    high=selectWord(w+1u,h0,stamp,tick,h3,h4,h5);
  }else{
    if(!root)return original;
-   uint k=w/60u;
+   // 60 words occupy exactly 640 three-bit samples. A symbol can
+   // straddle two words, but never straddles two tiles.
+   uint k=j/640u;
    [branch]if(!available(sid,k,pitch,n,stamp))return original;
-   uint tile=tileOf(sid,k,pitch),offset=192u+w%60u;
+   uint tile=tileOf(sid,k,pitch),offset=192u+w-60u*k;
    if(w<nwords(sid))low=bins[tile].words[offset];
    if(shift>=30u&&w+1u<nwords(sid))high=bins[tile].words[offset+1u];
  }

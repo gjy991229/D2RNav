@@ -37,7 +37,7 @@ def compact_ink(packed, count, width, height):
     return bytes(a | b << 2 | c << 4 | d << 6 for a, b, c, d in zip(*[iter(ink)] * 4)), w, h
 
 
-def assemble(mode, labels, widths, markers, font, table_bytes, glyphs, *, compact=False):
+def assemble(mode, labels, widths, markers, font, table_bytes, glyphs, *, compact=False, read_ui=None, draw_monsters=True):
     """Return shader source and b7 data. HUD modes take their font from T10."""
     if mode not in MODES:
         raise ValueError(mode)
@@ -45,6 +45,8 @@ def assemble(mode, labels, widths, markers, font, table_bytes, glyphs, *, compac
     is_map = mode == "Map"
     if len(markers) != 16 * (408 + 19 * glyphs) or table_bytes % 16 or len(font) % 16:
         raise ValueError("Artwork and descriptors do not match")
+    if not draw_monsters:
+        markers = b""
     art = markers
     defs = []
     if is_map:
@@ -67,14 +69,15 @@ def assemble(mode, labels, widths, markers, font, table_bytes, glyphs, *, compac
         "GLYPHS": glyphs, "ROWS": len(art) // 16,
         "TABLE": len(markers) // 16, "INK": (len(markers) + table_bytes) // 16,
     }
+    load = read_ui or (lambda name: read(UI / name))
     files = ["settings", "transport", "markers", "targets", "panel" if panel else "edge"]
-    sections = [read(UI / (name + ".hlsli")) for name in files]
-    sections.extend([labels, *defs, read(UI / "captions.hlsli"),
-                     read(UI / ("panel_draw.hlsli" if panel else "pins.hlsli")),
-                     read(UI / "overlay.hlsl")])
+    sections = [load(name + ".hlsli") for name in files]
+    sections.extend([labels, *defs, load("captions.hlsli"),
+                     load("panel_draw.hlsli" if panel else "pins.hlsli"),
+                     load("overlay.hlsl")])
     program = "\n".join(sections)
-    for name, text in (("font", read(UI / ("map_font.hlsli" if is_map else "hud_font.hlsli"))),
-                       ("hud", read(UI / "hud.hlsli")), ("widths", widths)):
+    for name, text in (("font", load("map_font.hlsli" if is_map else "hud_font.hlsli")),
+                       ("hud", load("hud.hlsli")), ("widths", widths)):
         program = program.replace(f'#include "{name}.hlsli"', text)
     for name, value in params.items():
         program = program.replace(f"@{name}@", str(value))

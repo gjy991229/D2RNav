@@ -1,90 +1,90 @@
 {
-  "version": "3.1.0",
+  "version": "4.0.0",
   "mod": "D2RNav",
   "packages": [
     {
-      "file": "D2RNav-3.1.0-zhCN-Full.zip",
-      "language": "zhCN",
-      "mode": "Full",
-      "sha256": "77ad73e050a8a5370f131d2966bea4945a145e10112f6e4c72873abb1f9a94f8",
-      "tree": "cf9056776d6e2d167705a4612e6a2975082d154ff12857ea5047ed68f45e3c8b"
-    },
-    {
-      "file": "D2RNav-3.1.0-zhCN-Map.zip",
+      "file": "D2RNav-4.0.0-zhCN-Map.zip",
       "language": "zhCN",
       "mode": "Map",
-      "sha256": "2f0b79622219bcec86f8578f3ed0777c91cd669043fdf5ce9ab2971032d4d46f",
-      "tree": "b5424c8b176755790c35b8abf872260789f945721fd64d157f69a6fa7cf4dded"
+      "sha256": "95e35c9f282ad1f4f996e0f7549b93a7484f7d74ca33c7c66caed0163b4ec1e8",
+      "tree": "e06dd89a8a5a3e6db9550e8c229600ada2604c9685cdf5d3879dfa519b626404"
     },
     {
-      "file": "D2RNav-3.1.0-zhCN-Head.zip",
+      "file": "D2RNav-4.0.0-zhCN-Full.zip",
+      "language": "zhCN",
+      "mode": "Full",
+      "sha256": "7fd82a6cb88cb6adeea34c69a10ddc760124bc00253636aee82ccef4fb7f1840",
+      "tree": "ba01aae0fecb972750ff4246d592c85350fc3be33db24d61ef133ea200d8f8d6"
+    },
+    {
+      "file": "D2RNav-4.0.0-zhCN-Head.zip",
       "language": "zhCN",
       "mode": "Head",
-      "sha256": "c4927626bb085be0e0c1339d359bb2753214e6c87e6ad6086dc1bb15110f333d",
-      "tree": "9865ea1493b7f5740ab74423e4b13496a86b45eb49a86f5530c297bcbd122bb5"
+      "sha256": "91e852ade89840e1d9b567655f4585a63df7aa4559084ce1f1888c6cf0168e43",
+      "tree": "476cef26079d8893e9feb592aa87fba4c9388524d22b1519e3fe5e6e4e43053d"
     },
     {
-      "file": "D2RNav-3.1.0-zhCN-Feet.zip",
+      "file": "D2RNav-4.0.0-zhCN-Feet.zip",
       "language": "zhCN",
       "mode": "Feet",
-      "sha256": "38a14bb46f7e936f9d76d57e3e2c25d8b55df583a30724aa73eb4d299912755a",
-      "tree": "ba54ed4bfce1ae4ac86301d7214a4b01db08f591ab83d327b9849c3d46461392"
+      "sha256": "b7e4980f3bf6bf9c5ea5a5ef903f6ed09542de192264ee8d67f251595a7b4b83",
+      "tree": "640f604a3bedfeb1642d2eece6a241e0ce2e7ad31e8acdc681199e468789abd0"
     },
     {
-      "file": "D2RNav-3.1.0-enUS-Full.zip",
-      "language": "enUS",
-      "mode": "Full",
-      "sha256": "e4544837c3ad3d9429dc31576d7a570668f3b35d2806e9004db823ca58add0a3",
-      "tree": "b1480845da19778818c21e2cba7ada83d31bd6a5b7ba1aac6f6b34c805e43bf9"
-    },
-    {
-      "file": "D2RNav-3.1.0-enUS-Map.zip",
+      "file": "D2RNav-4.0.0-enUS-Map.zip",
       "language": "enUS",
       "mode": "Map",
-      "sha256": "cd77424ac9dd85d8890e2b12c2eb91bb4129959703a9e950cfebceef2dbd3a56",
-      "tree": "c9d89318323aaea6554f7e347ccb88d5a5901922d4dd2f3b2a8c4a1c3848a9e9"
+      "sha256": "0ce290457594bf7b6f42d672e6e939c9dd91f075873b21e56b2668ef5bf02975",
+      "tree": "271ce6ba54d3b85ac816b6cf4795d998a079446a23aae4a39aaafe56c0270640"
     },
     {
-      "file": "D2RNav-3.1.0-enUS-Head.zip",
+      "file": "D2RNav-4.0.0-enUS-Full.zip",
+      "language": "enUS",
+      "mode": "Full",
+      "sha256": "229a65d51b48faae6d61a0a060dc61923ee2f3342f8e9382e6c6569e9d2e7d45",
+      "tree": "f36f00f02fc2863fea3e17653a948e914a7e0b384d1a8ae63aabdff484487163"
+    },
+    {
+      "file": "D2RNav-4.0.0-enUS-Head.zip",
       "language": "enUS",
       "mode": "Head",
-      "sha256": "5c0477e10e36ccd8f614f3f3abc1e6f0bc5a148bba881a72a711fc748eaebcce",
-      "tree": "3c2358f8d637269913703687eb1d1b2044068a66ffb40a5366b115aa61113654"
+      "sha256": "e3a145ae26afbafd2d7eb931566cb157016cfba40f924563df0e6faa9c5207a0",
+      "tree": "c745d4f803602882d2c07dd54e3f535f543e98b0195de0e8ffe186226058e673"
     },
     {
-      "file": "D2RNav-3.1.0-enUS-Feet.zip",
+      "file": "D2RNav-4.0.0-enUS-Feet.zip",
       "language": "enUS",
       "mode": "Feet",
-      "sha256": "6aa9c4105e6535def4caa928b2c633191a98bd2e6884b76e6848747922433935",
-      "tree": "e4ed6d0f0b6e3e455033e38b61a898d19120748e7f4315c7c897b957f892b3e5"
+      "sha256": "9f6c874bf22dbb5efe59b74c315c57cd56f1441a766dd8d82a22cd9f9116ff61",
+      "tree": "27cf328a702f1b52b632efa8f890b8437fd25220ee310bb0513ddea4c357adb4"
     },
     {
-      "file": "D2RNav-3.1.0-koKR-Full.zip",
-      "language": "koKR",
-      "mode": "Full",
-      "sha256": "a8d578aecea956370bc49f7a115ff16747979a21439e33337c44c95999878e2e",
-      "tree": "7060d588ad3064a3e3b4490b41fde0909c6c1c9aec95b7f6d5d76a7f62126a7c"
-    },
-    {
-      "file": "D2RNav-3.1.0-koKR-Map.zip",
+      "file": "D2RNav-4.0.0-koKR-Map.zip",
       "language": "koKR",
       "mode": "Map",
-      "sha256": "a9ba0f7598ddb76cf357e4102f724bd0b1733f3f04ca57e472382a29216a5456",
-      "tree": "5c2e7a3db54d62200c422dfed557c7639028b167ad4b3a53bc37594974437e9f"
+      "sha256": "3b0032f7c7b8b94849ac044f2d51d7ea93c5b1681120ebea2bb6c2d547d9a205",
+      "tree": "abd4891305da8996755f137536855a66a13e2de6ed2d6c3722ca4438f200c41d"
     },
     {
-      "file": "D2RNav-3.1.0-koKR-Head.zip",
+      "file": "D2RNav-4.0.0-koKR-Full.zip",
+      "language": "koKR",
+      "mode": "Full",
+      "sha256": "c5cbcf252f2f1a9a1dd304ef4cab559f2e50366be3f2e70e33a85882b90e90c4",
+      "tree": "03af04f381897678699247b97866461dbc3f261692b9f275eb225cf89287faf6"
+    },
+    {
+      "file": "D2RNav-4.0.0-koKR-Head.zip",
       "language": "koKR",
       "mode": "Head",
-      "sha256": "96c7c8d330a9b5231e505d07e20bf4a449c28eccc98a2eb31dbc940318d4fccd",
-      "tree": "eb7bcfd1e44eb892134df8d99d94159feddb6970be466548b025feb18339fde5"
+      "sha256": "cd24a8d19d144862acbc6618ddac915f361cb34773cafdad6a28abfbd6c5a5f7",
+      "tree": "489d4d82550700db124c5e775428bbcdbec7e1ec1ab1858dd5aff17b7e9fe73d"
     },
     {
-      "file": "D2RNav-3.1.0-koKR-Feet.zip",
+      "file": "D2RNav-4.0.0-koKR-Feet.zip",
       "language": "koKR",
       "mode": "Feet",
-      "sha256": "0fecd4184457b5fd654da9911a541cb919e31552d24dac605309bcf1e1ff467b",
-      "tree": "263ec548560c4a8421066bf7dda29abbcdcde5ffa996df9e1807493936d55a24"
+      "sha256": "c288fe515e8c9c65069a0c39d9060dc3832461bbcf24c4e6573c11002e304b78",
+      "tree": "b1b52fe0237ebb4e4ec75bb2d4113c127fc10a8d9729d573b0fb3b888d8bd33b"
     }
   ]
 }

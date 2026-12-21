@@ -442,16 +442,61 @@ lookup[421]=uint4(0x1u,0xffffffffu,0x84u,0x6c9b54e4u);
 lookup[422]=uint4(0x0u,0x13973925u,0x111f25b6u,0x1007u);
 lookup[423]=uint4(0xffffffffu,0x0u,0x1u,0x2894u);
 lookup[424]=uint4(0x0u,0xffffffffu,0x1u,0x9924u);
+ // Factors for skipped permutations of 4, 8, ... 100 positions.
+ lookup[988]=uint4(0xeea0f793u,0x5a0cc847u,0xd7e63576u,0x172373c5u);
+ lookup[989]=uint4(0x34394261u,0x2166f67fu,0x50155d6du,0x2aed0d80u);
+ lookup[990]=uint4(0xd2d49713u,0x63dcb571u,0xef6caddeu,0xcb1eb3du);
+ lookup[991]=uint4(0x57227b33u,0x48fb4dafu,0xaefa29a8u,0x3141ecebu);
+ lookup[992]=uint4(0xc8d7466du,0x3562092bu,0x7ffd02abu,0x1b6208d6u);
+ lookup[993]=uint4(0x834bdf4du,0x24da7601u,0x585b989fu,0x1dfbfcf2u);
+ lookup[994]=uint4(0x1d823353u,0x1e6643a2u,0x48e25efeu,0xd6c39ddu);
+ lookup[995]=uint4(0x78121dbfu,0x63d16823u,0xef519505u,0x1699a0e6u);
+ lookup[996]=uint4(0x769467bdu,0x29400efau,0x62e645e9u,0x47d78b70u);
+ lookup[997]=uint4(0xeab09d7au,0x64c683b3u,0xf19d3d78u,0x4f4cd022u);
+ lookup[998]=uint4(0x9b594728u,0x85348deu,0x13f5dccbu,0x1ff22ef1u);
+ lookup[999]=uint4(0x6d2ae05du,0x36eabcbeu,0x83aa882fu,0x63fba432u);
+ lookup[1000]=uint4(0xb8acabffu,0x15c21d7au,0x342aa1d3u,0x11a574a0u);
+ lookup[1001]=uint4(0xe0e26cc7u,0xd41c8u,0x1fc8c5u,0xd201d2eu);
+ lookup[1002]=uint4(0xf640f6eu,0x121d6c4au,0x2b6e74a4u,0x62f00d3au);
+ lookup[1003]=uint4(0xb420b640u,0x193830a3u,0x3c770a91u,0x6e04abu);
+ lookup[1004]=uint4(0x196d5ac6u,0x5c5a155du,0xdd6b1684u,0x6742c732u);
+ lookup[1005]=uint4(0x41746dc8u,0x4044508du,0x9a154127u,0x30495ac5u);
+ lookup[1006]=uint4(0x3f57a3bu,0x1f985897u,0x4bc037bfu,0x65f52440u);
+ lookup[1007]=uint4(0x523067f9u,0x621755a5u,0xeb2db10du,0x5261d8f8u);
+ lookup[1008]=uint4(0x3b0866bcu,0x1f4c4533u,0x4b09d285u,0x11309663u);
+ lookup[1009]=uint4(0x531a1138u,0x2e6dfca1u,0x6f5140cfu,0x1f04c1edu);
+ lookup[1010]=uint4(0x9444001cu,0x26f230c1u,0x5d6008e0u,0x171f2bbcu);
+ lookup[1011]=uint4(0x3760afa4u,0x25a58c09u,0x5a428157u,0x4a2837b1u);
+ lookup[1012]=uint4(0x4c721bfdu,0x39dd067fu,0x8abaf9cbu,0x1d0bb2c6u);
 }
-static uint lowWord,carryWord,rollCount,regionFlags,activeShape;
-static int stationCell,towerCell;
-
-uint advanceRng(){
-    uint product=lowWord*0x6ac690c5u,lo=product+carryWord;
-    carryWord=HIGH_PRODUCT(lowWord,0x6ac690c5u)+uint(lo<product);lowWord=lo;rollCount++;
-    return lo;
-}
+static uint regionFlags;
+static uint2 fieldRng;
+uint advanceRng(){return roll(fieldRng);}
 void skipRng(uint n){LOOP for(uint i=0;i<n;i+=stepOnce)advanceRng();}
+// Map RNG state is x + y*B, with B=2^32. A draw sends it to a*x+y.
+// To skip d draws, use x*a^(d-1) + y*a^(d-2) and then fold the low
+// limb once. The high value is below 2*(a*B-1) before each correction.
+uint2 addState(uint2 s,uint2 t){
+ uint lo=s.x+t.x;
+ uint hi=s.y+t.y+uint(lo<s.x);
+ if(hi>=0x6ac690c5u||(hi==0x6ac690c4u&&lo==0xffffffffu)){
+  lo++;hi=hi-0x6ac690c5u+uint(!lo);
+ }
+ return uint2(lo,hi);
+}
+void skipSwaps(uint n){
+ uint a=0x6ac690c5u;
+ if(n>=4){
+  uint4 f=lookup[987+(n>>2)];
+  uint x=fieldRng.x,y=fieldRng.y;
+  uint l=x*f.x,m=y*f.z;
+  uint2 high=addState(uint2(x*f.y,hiProduct(x,f.y)),uint2(y*f.w,hiProduct(y,f.w)));
+  high=addState(high,uint2(hiProduct(x,f.x),0));
+  high=addState(high,uint2(hiProduct(y,f.z)+uint(l+m<l),0));
+  fieldRng=addState(high,uint2((l+m)*a,hiProduct(l+m,a)));
+ }
+ LOOP for(uint k=0;k<(n&3);k+=stepOnce){advanceRng();advanceRng();}
+}
 static int W,H;
 bool inMap(int x,int y){return uint(x)<uint(W) && uint(y)<uint(H);}
 uint readCell(int x,int y){int i=W*y+x;if(!inMap(x,y))return 0;return WORK_AT(i).x;}
@@ -465,9 +510,8 @@ void setRotation(uint d,uint v){
 }
 void setupField(){
  W=span.x/40;H=span.y/40;
- lowWord=game*0x6ac690c5u+666u+area;carryWord=666;rollCount=0;
  uint tag=bInfo(board),num=(tag>>12)&15,off=tag>>16;regionFlags=tag&2047;
- LOOP for(uint j=0;j<21;j+=stepOnce)WORK_AT(100+(j)).x=0xffffffffu;
+ UNROLL for(uint j=0;j<21;j++)WORK_AT(100+(j)).x=0xffffffffu;
  LOOP for(uint k=0;k<num;k+=stepOnce){
   uint r=bOrder(off+k),d=r&255,files=max(1u,presetInfo(d)>>8);
   uint raw=advanceRng()%max(1u,files);setRotation(d,raw);
@@ -507,18 +551,6 @@ void stampStrip(int x,int y,uint d,uint f){
  LOOP for(int k=0;k<(d==3?7:5);k+=int(stepOnce))
   stamp(x+(d==3?k:0),y+(d==2?k:0),k==0?d:0,f);
 }
-void placeAt(int x,int y,uint d,int f,bool edge){
-    if(!d){if(inMap(x,y))WORK_AT(0+(W*y+x)).x&=0x000fffffu;return;}
-    uint meta=presetInfo(d),w=meta&15,h=(meta>>4)&15;
-    LOOP for(uint j=0;j<h;j+=stepOnce)LOOP for(uint i=0;i<w;i+=stepOnce){
-        int xx=x+int(i),yy=y+int(j);if(!inMap(xx,yy))continue;
-        uint pos=uint(W*yy+xx);
-
-        WORK_AT(0+(pos)).x=(WORK_AT(0+(pos)).x&65535u)|0x200u|((uint(f)&15)<<16)|
-                     uint(edge && d>=4 && d<16);
-    }
-    if(inMap(x,y))WORK_AT(0+(W*y+x)).x=(WORK_AT(0+(W*y+x)).x&0xfffffu)|(d<<20);
-}
 bool fitsAt(int x,int y,uint d,int margin){
     int w=(d==50?2:1)+2*margin,h=w;
     x-=margin;y-=margin;
@@ -533,19 +565,25 @@ uint shuffleIndex(uint n,uint reciprocal){
     uint remainder=value-hiProduct(value,reciprocal)*n;
     return remainder>=n?remainder-n:remainder;
 }
+void swapRooms(uint n,uint reciprocal){
+    uint x=121+shuffleIndex(n,reciprocal);
+    uint y=121+shuffleIndex(n,reciprocal);
+    uint old=WORK_AT(x).x;
+    WORK_AT(x).x=WORK_AT(y).x;
+    WORK_AT(y).x=old;
+}
 void shuffleRooms(uint n){
     uint reciprocal=0xffffffffu/n;
     // The scratch region has 100 entries. Every caller uses 1..100.
     LOOP for(uint i=0;i<n;i+=4){
         UNROLL for(uint j=0;j<4;j++)WORK_AT(121+i+j).x=i+j;
     }
-    LOOP for(uint i=0;i<n;i+=stepOnce){
-        uint x=121+shuffleIndex(n,reciprocal);
-        uint y=121+shuffleIndex(n,reciprocal);
-        uint old=WORK_AT(x).x;
-        WORK_AT(x).x=WORK_AT(y).x;
-        WORK_AT(y).x=old;
+    // Keep dependent swaps ordered, including repeated indices.
+    uint i=0;
+    LOOP for(;i+2u<=n;i+=2u){
+        UNROLL for(uint j=0;j<2u;j++)swapRooms(n,reciprocal);
     }
+    if(i<n)swapRooms(n,reciprocal);
 }
 int anywhere(uint d,int margin){
     shuffleRooms(64);
@@ -555,11 +593,15 @@ int anywhere(uint d,int margin){
     }
     return -1;
 }
+// borderSubs bounds the entire footprint. The 95039 substitution
+// table contains only clears, preserved cells and 1x1 presets 4..23.
+// test_destinations checks the full table, including every variant.
 bool matchesSub(uint desc,uint start,int x,int y){
     uint n=desc>>16;
     LOOP for(uint i=0;i<n;i+=stepOnce){
         uint c=subChecks(start+i),want=c&255;
-        uint cell=readCell(x+int((c>>8)&15),y+int((c>>12)&15));
+        int at=W*(y+int(c>>12))+x+int((c>>8)&15);
+        uint cell=WORK_AT(at).x;
         if((cell&0x400) || (want!=68 && tileDef(cell)!=want-2))return false;
     }
     return true;
@@ -568,19 +610,91 @@ void applySub(uint group,int x,int y,uint variant){
     uint desc=subGroups(3*group),w=desc&15,h=(desc>>4)&15,at=subGroups(3*group+2)+variant*w*h;
     LOOP for(uint j=0;j<h;j+=stepOnce)LOOP for(uint i=0;i<w;i+=stepOnce){
         uint n=at+j*w+i,code=(subTiles(n>>2)>>(8*(n&3)))&255;
-        int xx=x+int(i),yy=y+int(j);
-        if(code<2){if(inMap(xx,yy)){WORK_AT(0+(W*yy+xx)).x=code==1?0:0x100u;}}
-        else if(code!=68)placeAt(xx,yy,code-2,0,true);
+        int pos=W*(y+int(j))+x+int(i);
+        if(code<2)WORK_AT(pos).x=code==1?0:0x100u;
+        else if(code!=68){
+            uint d=code-2;
+            WORK_AT(pos).x=(WORK_AT(pos).x&65535u)|0x200u|(d<<20)|uint(d<16);
+        }
     }
 }
 bool canUse(uint r,uint desc,uint checks,int x,int y){
+ // Most placements cannot match the required edge or corner.
+ if((desc>>16)&&!matchesSub(desc,checks,x,y))return false;
  int w=(r>>8)&15,h=(r>>12)&15,start=W*(y+int((r&255)/10))+x+int(r%256%10);
  LOOP for(int j=0;j<h;j+=int(stepOnce))LOOP for(int k=0;k<w;k+=int(stepOnce)){
   if((WORK_AT(0+(start+j*W+k)).x&0x1b81u)!=0)return false;
  }
- return matchesSub(desc,checks,x,y);
+ return true;
+}
+// A border pattern has a required corner (passes 0,2) or edge (3).
+// Index the matching tile types in spare board components. An applied
+// substitution can change the board, so invalidate before the next group.
+// Each pass uses at most five consecutive anchor types. An anchor
+// outside the indexed range must take the full search below.
+uint firstTile(uint stage){return stage==0?18:stage==2?8:4;}
+void indexBorder(uint stage){
+ uint base=firstTile(stage);
+ UNROLL for(uint j=0;j<5;j++)WORK_AT(base+j).y=0;
+ LOOP for(int i=0;i<W*H;i+=int(stepOnce)){
+  uint d=tileDef(WORK_AT(i).x);
+  if(d-base<5u){
+   WORK_AT(i).z=WORK_AT(d).y;
+   WORK_AT(d).y=i+1;
+  }
+ }
+}
+// Return -1 for no matches, -2 when a permutation is needed. A single
+// candidate suffices only in passes that stop at the first placement.
+int borderPosition(uint stage,uint g,uint rectFree,uint desc,uint checks,int nx,int ny){
+ // Choose a selective required cell in each of the four orientations.
+ // Only a necessary match is used for indexing. Recheck every constraint.
+ uint at=stage==0?((g%5==0||g%5==4)?(desc&15)-1:0):stage==2?((g&3)==3?0:(g&3)==1?4:2):0;
+ if(at>=(desc>>16))return -2;
+ uint check=subChecks(checks+at),tile=(check&255)-2;
+ if(tile-firstTile(stage)>=5u)return -2;
+ int found=-1;
+ LOOP for(uint link=WORK_AT(tile).y;link;link=WORK_AT(link-1).z){
+  int p=int(link-1),x=p%W-int((check>>8)&15),y=p/W-int(check>>12);
+  if(x<0||x>=nx||y<0||y>=ny)continue;
+  if(!canUse(rectFree,desc,checks,x,y))continue;
+  if(stage==3||found>=0)return -2;
+  found=y*nx+x;
+ }
+ return found;
+}
+// Pass 1 accepts only free rectangles. Combine the occupied
+// columns across its rows, then test each possible start at once.
+void blockedRows(){
+ LOOP for(int y=0;y<H;y+=int(stepOnce)){
+  uint blocked=0;
+  LOOP for(int x=0;x<W;x+=int(stepOnce))
+   if(!isFree(x,y))blocked|=1u<<x;
+  WORK_AT(y).w=blocked;
+ }
+}
+int freePosition(uint rectFree,uint desc,int nx,int ny){
+ uint w=desc&15,h=(desc>>4)&15;
+ if(w<4||w>6||(desc>>16)||(rectFree&255u)||w!=((rectFree>>8)&15)||h!=(rectFree>>12))return -2;
+ int found=-1;
+ LOOP for(int y=0;y<ny;y+=int(stepOnce)){
+  uint blocked=0;
+  LOOP for(uint j=0;j<h;j+=stepOnce)blocked|=WORK_AT(y+j).w;
+  uint invalid=blocked|(blocked>>1)|(blocked>>2)|(blocked>>3);
+  if(w>=5)invalid|=blocked>>4;
+  if(w>=6)invalid|=blocked>>5;
+  uint valid=~invalid&((1u<<nx)-1u);
+  if(nx<=5&&ny<=5&&y==2&&area<39)valid&=~4u;
+  if(valid){
+   if(found>=0||(valid&(valid-1)))return -2;
+   found=y*nx+firstbitlow(valid);
+  }
+ }
+ return found;
 }
 void borderSubs(uint stage){
+ if(stage==1)blockedRows();
+ bool dirty=true;
  uint total=subCount(stage),first=0;
  if(stage==1)first=advanceRng()%max(1u,total);
  LOOP for(uint k=0;k<total;k+=stepOnce){
@@ -591,14 +705,32 @@ void borderSubs(uint stage){
   // cross the next integer for any index in the permutation.
   uint reciprocal=(65535u+uint(nx))/uint(nx);
   uint rectFree=freeRect(g),checks=subGroups(3*g+1);
-  shuffleRooms(n);bool found=false;
+  int position=-2;
+  if(stage==1)position=freePosition(rectFree,desc,nx,ny);
+  else{
+   if(dirty){indexBorder(stage);dirty=false;}
+   position=borderPosition(stage,g,rectFree,desc,checks,nx,ny);
+  }
+  if(position==-2)shuffleRooms(n);
+  else {
+   // Each swap draws twice even when its order is immaterial.
+   skipSwaps(n);
+   if(position<0)continue;
+  }
+  bool found=false;
+  // The final pass may place more than once. Test its mandatory
+  // first tile against the current board before walking all checks.
+  uint anchor=stage==3?subChecks(checks):0u;
+  int delta=int((anchor>>8)&15)+W*int(anchor>>12);
+  uint required=((anchor&255u)-2u)<<20;
   LOOP for(int i=0;i<n;i+=int(stepOnce)){
-   uint s=WORK_AT(121+i).x;
+   uint s=position>=0?uint(position):WORK_AT(121+i).x;
    int x=int((s*reciprocal)>>16),y=int(s)-x*nx;
    if(stage==1&&nx<=5&&ny<=5&&x==2&&y==2&&area<39)continue;
-   if(!canUse(rectFree,desc,checks,y,x))continue;
+   if(stage==3&&((WORK_AT(x*W+y+delta).x&0x0ff00400u)!=required))continue;
+   if(position<0&&!canUse(rectFree,desc,checks,y,x))continue;
    uint variant=advanceRng()%max(1u,(desc>>8)&255);
-   applySub(g,y,x,variant);found=true;
+   applySub(g,y,x,variant);found=true;dirty=true;
    if(stage!=3)break;
   }
   if(stage==1&&found)break;
@@ -752,8 +884,10 @@ void roads(){
 
 // Each pass consumes a full 64-cell permutation even when its search succeeds early.
 // 0 = waypoint, 1 = shrines, 2 = roadside test, 3 = unconstrained placement.
-void finishOutdoor(){
- bool forest=area>=4&&area<=6;
+void finishOutdoor(bool observedSite){
+ // Dark Wood's roads only advance the waypoint roll. In 4 and 6 the
+ // following stones/tower still depend on that same stream.
+ bool forest=area==4||area==6||(area==5&&!observedSite);
  if(forest)roads();
  if(forest||area==39){
   uint def=area==39?50:area==6?163:160;

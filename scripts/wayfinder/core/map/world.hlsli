@@ -22,6 +22,9 @@ uint getBest(uint side){
  }
  return uint(anchorRoom);
 }
+#ifdef WF_BIN_PACKET
+#include "landing.hlsli"
+#endif
 // A single growth stream preserves the per-room and level draws in order.
 // Stage 1 creates the initial star or circuit, then expands random rooms.
 void buildMaze(uint info,bool firstAct){
@@ -29,8 +32,12 @@ void buildMaze(uint info,bool firstAct){
  int2 extent=firstAct?int2((info>>8)&255,size):int2(size,size);
  roomType=firstAct?0:info&255;
  rng=levelRng(area);
+ LOOP for(uint j=0;j<64u;j+=8u){
+  UNROLL for(uint k=0;k<8u;k++)WORK_AT(128+j+k)=0;
+ }
+ lowRoom=highRoom=0;
+ indexRoom(0,0);
  nroom=1;WORK_AT(0)=uint4(0,0,newRoom(rng));WORK_AT(64)=0;
- baseDef=area<13?52:area<28?108:area==28?167:area<=31?205:257;
  uint turn=0,sewer=0,bridge=0;
  bool tomb=roomType==17,stone=roomType==34;
  if(!firstAct&&area==boss)want*=3;
@@ -45,6 +52,12 @@ void buildMaze(uint info,bool firstAct){
   axis=roll(rng)&3;
   count=3;
  }else if(circle)count=4*sideLength-1;
+#ifdef WF_BIN_PACKET
+ bool adaptive=adaptiveInfo!=0;
+ uint pendingRules=allowedRules,matched=0;
+ uint3 chosen=0;
+ uint stopAt=adaptive?roomLimit(1u<<firstbitlow(pendingRules),want):want;
+#endif
  uint cap=firstAct?1024:2048;
  LOOP for(uint t=0;t<count+cap;t+=stepOnce){
   uint at,dir;
@@ -67,6 +80,26 @@ void buildMaze(uint info,bool firstAct){
      }
     }
    }
+#ifdef WF_BIN_PACKET
+   if(adaptive&&nroom==stopAt){
+    uint group=sameLimit(nroom,want)&pendingRules;
+    uint3 proposal=inspectStops(lowRoom,int(size));
+    if(!proposal.x)return;
+    if(atLanding(proposal)){
+     // Stops are visited in ascending difficulty. Keep the last complete
+     // match for display, but retain every compatible rule for later floors.
+     chosen=proposal;
+     matched|=group;
+    }
+    pendingRules&=~group;
+    if(!pendingRules){
+     allowedRules=matched?matched:7u;
+     publishStops(chosen);
+     return;
+    }
+    stopAt=roomLimit(1u<<firstbitlow(pendingRules),want);
+   }
+#endif
    if(nroom>=want)break;
    at=nroom-1-roll(rng)%nroom;
    dir=roomRoll(at)&3;
@@ -74,6 +107,9 @@ void buildMaze(uint info,bool firstAct){
   }
   grow(at,dir,true);
  }
+#ifdef WF_BIN_PACKET
+ if(adaptive)return;
+#endif
  if(nroom!=want)return;
  if(roomType==13)sewer=((roll(rng)&1)*2)+1;
  if(firstAct){if(area==28)turn=court;else turn=roll(rng)&3;}
@@ -134,8 +170,13 @@ void buildMaze(uint info,bool firstAct){
   WORK_AT(64+chosenRoom).y=special;
   turn=(turn+1)&3;
  }
- int2 lo=0,hi=0;
- LOOP for(uint r=0;r<nroom;r+=stepOnce){lo=min(lo,cell(r));hi=max(hi,cell(r));}
+ // All waypoint/exit presets have now been assigned. Later decorations
+ // only change the RNG stream. Keep the bounds of *all* rooms, but stop
+ // the reverse file walk after the lowest numbered special room.
+ int2 lo=lowRoom,hi=highRoom;int firstSpecial=int(nroom);
+ LOOP for(uint r=0;r<nroom;r+=stepOnce){
+  if(WORK_AT(64+r).y)firstSpecial=min(firstSpecial,int(r));
+ }
  if(area==28){orig+=lo*extent;span=(hi-lo+1)*extent;mark(27,(court==0?int2(15000,4940):court==1?int2(15141,4800):int2(15280,4940))-orig);}
  if(area==107){
   lo.x--;hi+=1;
@@ -153,7 +194,10 @@ void buildMaze(uint info,bool firstAct){
   uint steps=8*(nroom-1)+10*(cellsUsed-nroom);
   LOOP for(uint z=0;z<steps&&z<900;z+=stepOnce)roll(rng);
  }
- if((firstAct&&area!=8)||tomb||roomType==24) {
+ // Only these families choose between different warp files. All other
+ // offsets are fixed once the special room and its direction are known.
+ bool variant=firstAct?(area<=12||area>=34):(tomb||roomType==24||area==107||stone);
+ if(variant&&((firstAct&&area!=8)||tomb||roomType==24)) {
   uint slot=roll(rng)%15;
   LOOP for(uint i=0;i<15;i+=stepOnce)WORK_AT(128+i)=uint4(i,0,0,0);
   LOOP for(uint i=0;i<15;i+=stepOnce){
@@ -163,55 +207,59 @@ void buildMaze(uint info,bool firstAct){
   uint need=max(2u,nroom/5+1);
   LOOP for(uint k=0;k<nroom*2&&need;k+=stepOnce){
    uint target=WORK_AT(128+slot).x;
-   LOOP for(int i=int(nroom)-1;i>=0;i-=int(stepOnce))if(!WORK_AT(64+i).y&&WORK_AT(64+i).x==target){WORK_AT(64+i).y=firstAct?baseDef+target+15:1;need--;break;}
+   // A decoration prevents the extra draw for a new mask. Its actual
+   // preset has no warp or waypoint, so only the occupied flag matters.
+   LOOP for(int i=int(nroom)-1;i>=0;i-=int(stepOnce))if(!WORK_AT(64+i).y&&WORK_AT(64+i).x==target){WORK_AT(64+i).y=1;need--;break;}
    slot=(slot+1)%15;
   }
  }
  uint seenMask=0;
- LOOP for(int i=int(nroom)-1;i>=0;i-=int(stepOnce)){
+ uint draws=firstAct?(area<=12?9:1):(size==120?9:size>60?4:1);
+ LOOP for(int i=int(nroom)-1;i>=firstSpecial;i-=int(stepOnce)){
   uint mask=WORK_AT(64+i).x,d=WORK_AT(64+i).y;
-  uint raw=roll(rng);
-  if(!d&&!(seenMask&(1u<<mask))){seenMask|=1u<<mask;roll(rng);}
+  uint raw=0;
+  if(variant){
+   raw=roll(rng);
+   if(!d&&!(seenMask&(1u<<mask))){seenMask|=1u<<mask;roll(rng);}
+   if(i>firstSpecial)LOOP for(uint k=0;k<draws;k+=stepOnce)roll(rng);
+  }
   // Special room presets include waypoints. Their offsets are independent
   // of the warp file selection and consume no additional random draws.
-  if(d){
+  if(d>1){
    int2 offset=mazeWaypointOffset(d);
    if(offset.x>=0)markWaypoint((cell(i)-lo)*extent+offset);
-  }
-  if(firstAct){
-   uint def=d;
-   uint file=def>=83&&def<=94?raw&1:def==288||def==289?raw&3:def>=291&&def<=294?raw&1:0;
-   uint xy=warpXY(def*4+file);
-   if(xy){
-    uint slot=(def>=87&&def<=90)?2:((def>=91&&def<=94)||(def>=143&&def<=146)||(def>=240&&def<=247)||(def>=291&&def<=294))?1:0;
-    uint exitId=area<=12?(slot==2?5:slot==1?area+4:area-(area<=10?6:5)):
-                area<=19?17:area==28?29:slot==1?area+1:area-1;
-    mark(exitId,(cell(i)-lo)*extent+int2(xy&255,xy>>8));
+   if(firstAct){
+    uint def=d;
+    uint file=def>=83&&def<=94?raw&1:def==288||def==289?raw&3:def>=291&&def<=294?raw&1:0;
+    uint xy=warpXY(def*4+file);
+    if(xy){
+     uint slot=(def>=87&&def<=90)?2:((def>=91&&def<=94)||(def>=143&&def<=146)||(def>=240&&def<=247)||(def>=291&&def<=294))?1:0;
+     uint exitId=area<=12?(slot==2?5:slot==1?area+4:area-(area<=10?6:5)):
+                 area<=19?17:area==28?29:slot==1?area+1:area-1;
+     mark(exitId,(cell(i)-lo)*extent+int2(xy&255,xy>>8));
+    }
+   }else{
+    uint desc=pieceInfo(d),id=desc>>24;
+    if(id){
+     uint file=area==47&&d<=336?0:raw%max(1u,desc&7);
+     int2 base=(cell(i)-lo)*int(size),p=base+unpack(getOffset(d,file));
+     if(id==106)p=base+(file?int2(20,50):int2(40,30));
+     if(id==161)p=base+int2(d==853?61:41,55);
+     if(id==200)id=area+1;
+     if(id==201)id=area==47?40:area==65?44:area-1;
+     if(id==202)id=area==55?41:area==56?42:area==57?56:area==58?45:area==59?55:area==60?57:46;
+     if(id==203)id=area==55?59:area==56?57:area==57?60:61;
+     if(id==204)id=area==62?43:area-1;
+     if(id==205)id=area==86||area==88?78:area-1;
+     if(id==206)id=area==87?90:area==89?91:area+1;
+     if(id==207)id=area==100?83:100;
+     if(id==208)id=area==113?112:area==115?113:117;
+     if(id==209)id=area==113?115:area==115?117:120;
+     if(id==210)id=area==128?120:area-1;
+     mark(id,p);
+    }
    }
-  }else{
-   uint desc=pieceInfo(d),id=desc>>24;
-   if(id){
-    uint file=area==47&&d<=336?0:raw%max(1u,desc&7);
-    int2 base=(cell(i)-lo)*int(size),p=base+unpack(getOffset(d,file));
-    if(id==106)p=base+(file?int2(20,50):int2(40,30));
-    if(id==161)p=base+int2(d==853?61:41,55);
-    if(id==200)id=area+1;
-    if(id==201)id=area==47?40:area==65?44:area-1;
-    if(id==202)id=area==55?41:area==56?42:area==57?56:area==58?45:area==59?55:area==60?57:46;
-    if(id==203)id=area==55?59:area==56?57:area==57?60:61;
-    if(id==204)id=area==62?43:area-1;
-    if(id==205)id=area==86||area==88?78:area-1;
-    if(id==206)id=area==87?90:area==89?91:area+1;
-    if(id==207)id=area==100?83:100;
-    if(id==208)id=area==113?112:area==115?113:117;
-    if(id==209)id=area==113?115:area==115?117:120;
-    if(id==210)id=area==128?120:area-1;
-    mark(id,p);
-   }
   }
-  uint draws=firstAct?(area<=12?9:area==28?4:1):(size==120?9:size>60?4:1);
-  LOOP for(uint k=0;k<draws;k+=stepOnce)roll(rng);
-
  }
 }
 static uint2 jungleState;
@@ -301,10 +349,18 @@ void recoverDesert(int2 station){
  if(any(station<3000)||any(station>7000))return;
  int2 q=int2(round(float2(station-19)/40.))*40+19;
  if(any(abs(q-station)>6))return;
- bool fitsSeed=false;
- [loop]for(uint i=42;i<=44;i+=stepOnce)if(desertContains(q,rect(i).xy)&&inside(person,rect(i).xy,rect(i).zw))fitsSeed=true;
  bool history=desertA.x!=0&&any(desertA!=q);
- if(!fitsSeed||history){
+ bool fitsSeed=false,fitsA=!history,fitsB=!desertB.x||all(desertB==q);
+ [loop]for(uint i=42;i<=44;i+=stepOnce){
+  int4 box=rect(i);
+  if(desertContains(q,box.xy)&&inside(person,box.xy,box.zw))fitsSeed=true;
+  if(desertContains(desertA,box.xy))fitsA=true;
+  if(desertContains(desertB,box.xy))fitsB=true;
+ }
+ // The three interiors in each atlas row are disjoint. Matching every
+ // observation maximizes the history score, and the seed bonus (+12)
+ // exceeds any difference in level preference and aligned origins (<=6).
+ if(!fitsSeed||(history&&!(fitsA&&fitsB))){
   int best=-1;uint bestRow=sandRow;
   LOOP for(uint j=0;j<NSAND;j+=stepOnce){
    int score=0;bool ok=false;
@@ -362,12 +418,12 @@ void desertWaypoint(int2 entrance){
 void mesaWaypoint(int2 lava){
  markWaypoint(lava+((lava.x%40==17)?int2(12,-13):int2(22,17)));
 }
-void solveField(bool first){
+void solveField(bool first,bool observedSite){
  initFields();
+ fieldRng=levelRng(area);
  if(first)setupField();
  else {
   W=10;H=span.y/40;regionFlags=0;
-  lowWord=game*0x6ac690c5u+666u+area;carryWord=666;rollCount=0;
 
   loadOutdoorRows();
   uint key=relkey(area-1)+(area==106?0:(relkey(area+1)<<12))+(area<<24);
@@ -378,7 +434,7 @@ void solveField(bool first){
   LOOP for(uint k=0;k<(tag&255);k+=stepOnce)advanceRng();
   LOOP for(int y=0;y<H;y+=int(stepOnce)){
    uint row=(get_layoutInfo(3*idx+((y+2)>>2))>>(8*((y+2)&3)))&255;
-   LOOP for(int x=0;x<10;x+=int(stepOnce)){
+   UNROLL for(int x=0;x<10;x++){
     uint v=(get_rows10(row*5+x/2)>>(16*(x&1)))&65535;
     WORK_AT(y*10+x).x=(v&4095)|((v>>12)<<20);
    }
@@ -400,11 +456,20 @@ void solveField(bool first){
   borderSubs(first?j:j==2?3:area==106?j+1:2-j);
   if(!first||area==39)continue;
   if((j==0&&(regionFlags&12))||(j==2&&(regionFlags&16)))river(j==0?W-2:W/2-1);
-  if(j==0)features();
+  if(j==0){
+   features();
+   // Once the cave is stamped, the later substitutions cannot replace
+   // it. Keep the middle river (flag 16) and all draws needed for the
+   // stones, tower, cow portal or a still unobserved forest waypoint.
+   bool fixedExit=(regionFlags&64)&&!(regionFlags&16);
+   if(fixedExit&&(area<4||area==7||(area==5&&observedSite))){
+    transitions();break;
+   }
+  }
   if(j==2)transitions();
-  if(j==2&&(area<4||area>6))break;
+  if(j==2&&(area<4||area>6||(area==5&&observedSite)))break;
  }
- if(first){finishOutdoor();return;}
+ if(first){finishOutdoor(observedSite);return;}
 
  uint count=(H-2)*8;
  shuffleRooms(count);
@@ -415,7 +480,7 @@ void solveField(bool first){
   int2 d=area==43?int2(18,22):area==44?int2(15,30):area==106?((f&1)?int2(17,22):int2(12,17)):f<2?int2(31,26):f==2?int2(26,32):int2(21,32);
   mark(area==41?55:area==42?56:area==43?62:area==44?65:107,40*int2(x,y)+d);
   if(area==106)mesaWaypoint(40*int2(x,y)+d);
-  if(area>=42&&area<=44)desertWaypoint(int2(x,y));
+  if(!observedSite&&area>=42&&area<=44)desertWaypoint(int2(x,y));
   break;
  }
 }
@@ -577,7 +642,6 @@ void jungle(){
 // Work only on a cache miss. All units below are subtiles.
 static uint fixKind;
 static int2 landmark,kurastBase,riverPin;
-static bool riverOnly;
 bool fits(int2 p, int4 b){return inside(p,b.xy,b.zw);}
 int2 snapBase(int2 xy,int2 base,int pitch){
  return base+int2(round(float2(xy-base)/float(pitch)))*pitch;
@@ -614,7 +678,7 @@ uint roomVariant(uint id,uint skip,uint count){
  LOOP for(uint j=0;j<skip;j+=stepOnce)roll(r);
  return roll(r)%count;
 }
-void otherActs(uint act){
+void otherActs(bool observedSite){
  if(!area||area==73||area==108||area>=131)return;
  uint a=area;
  if(a==50||a==51||a==61||a==93||a==102||a==120||a==121)return;
@@ -701,20 +765,13 @@ void otherActs(uint act){
   if(a>=79){gate(a-1);if(a!=83)gate(a+1);}
   if(a>=76&&a<=78)jungle();
   if(a>=79&&a<=81){
-   int2 wp=kurastPreset(area,false);
-   if(wp.x)markWaypoint(wp);
+   if(!observedSite){
+    int2 wp=kurastPreset(area,false);
+    if(wp.x)markWaypoint(wp);
+   }
    if(a>=80)kurastPreset(area,true);
   }
   return;
- }
- if(a==84||a==85){
-  uint2 r=levelRng(a);LOOP for(uint j=0;j<4;j+=stepOnce)roll(r);
-  LOOP for(uint k=0;k<4;k+=stepOnce){
-   uint f=roll(r)%3;
-   if(k==2)mark(76,int2(80,0)+unpack(getOffset(659,f)));
-   if(k==3&&a==85)mark(165,int2(80,80)+unpack(getOffset(663,f)));
-   LOOP for(uint t=0;t<4;t+=stepOnce)roll(r);
-  }return;
  }
  if(a==106&&riverPin.x&&inside(riverPin,orig,span)){
    gate(105);
@@ -725,5 +782,16 @@ void otherActs(uint act){
  if(a==111)markWaypoint(span.x==800?int2(779,269):int2(299,749));
  if(a>=109&&a<=112){if(a!=109)gate(a-1);if(a!=112)gate(a+1);else if(span.x==320)pin(113,171,47);else pin(113,47,146);return;}
  if(a==117){if(span.x==800){pin(115,737,152);pin(118,52,146);}else{pin(115,152,742);pin(118,146,57);}return;}
- mazeRequest=get_mInfo(area);
+ loadMazeInfo();mazeRequest=get_mInfo(area);
+}
+
+void spiderTargets(){
+ uint a=area;
+ uint2 r=levelRng(a);LOOP for(uint j=0;j<4;j+=stepOnce)roll(r);
+ LOOP for(uint k=0;k<4;k+=stepOnce){
+  uint f=roll(r)%3;
+  if(k==2)mark(76,int2(80,0)+unpack(getOffset(659,f)));
+  if(k==3&&a==85)mark(165,int2(80,80)+unpack(getOffset(663,f)));
+  LOOP for(uint t=0;t<4;t+=stepOnce)roll(r);
+ }
 }

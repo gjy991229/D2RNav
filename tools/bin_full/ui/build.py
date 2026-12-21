@@ -21,6 +21,10 @@ STOCK_SHA = "4d851dfe052b22a7d09cee21d8a6b63ef3d376ed6f768d39d704abc710528b36"
 GLYPHS_SHA = "70627640acaa1d8a85dc02ac1f68d214aaa7cb0324e9a5a74f84b4079dae8df2"
 SPRITES = gl.SPRITE_VARIANTS
 TITLE_CELLS = (4, 2, 2, 4, 3, 4, 4, 2, 3, 2, 6, 4, 3, 4, 2, 4, 4, 4, 3, 3, 3)
+GLYPH_SIDE = 24
+GLYPH_COUNT = 94
+DESCRIPTORS = 408
+ART_ROWS = DESCRIPTORS + GLYPH_COUNT * (1 + GLYPH_SIDE**2 // 32)
 
 
 def sha(data):
@@ -40,16 +44,32 @@ def code(shad, index):
 def artwork(base=BASE):
     # Retain the old command-line signature. Art is independent of the data
     # archive and no longer requires a released pixel shader as input.
+    from tools.display import monster_labels
+
     raw = (ASSETS / "glyphs.bin").read_bytes()
+    return monster_labels.artwork(raw, monster_labels.DEFAULT_PROFILE)
+
+
+def pack_artwork(raw):
+    """Keep the sprites and exactly the 24px samples read at every map zoom."""
     if sha(raw) != GLYPHS_SHA:
         raise ValueError("Unexpected Chinese Full glyph table")
     rows = list(struct.unpack("<14892I", raw))
+    # Chinese reuses 75 bitmap locations for 94 glyph IDs. Other languages
+    # need independent cells or a later title can overwrite an affix.
+    result = rows[:(DESCRIPTORS + GLYPH_COUNT) * 4]
+    for glyph in range(GLYPH_COUNT):
+        lane = (DESCRIPTORS + glyph) * 4
+        first = (rows[lane] + 14**2 + 16**2 + 18**2) // 8
+        result[lane] = len(result) * 8
+        result.extend(rows[first:first + GLYPH_SIDE**2 // 8])
+    assert len(result) == ART_ROWS * 4
     first = 16
     for title, count in enumerate(TITLE_CELLS, 1):
-        lane = (408 + title) * 4 + 2
-        rows[lane : lane + 2] = first, count
+        lane = (DESCRIPTORS + title) * 4 + 2
+        result[lane : lane + 2] = first, count
         first += count
-    return rows
+    return result
 
 
 def source():
@@ -67,7 +87,7 @@ def link(stock, overlay, rows):
     srvs = {op[2]: op for op in declarations if gl.opcode(op) == 88}
     if set(srvs) not in ({10, 44}, {10, 44, 48}):
         raise ValueError("Unexpected BIN UI resources")
-    if any(gl.opcode(op) == 89 and op[2] == 7 for op in declarations) and len(rows) != 3723 * 4:
+    if any(gl.opcode(op) == 89 and op[2] == 7 and op[3] * 4 != len(rows) for op in declarations):
         raise ValueError("Expected the complete monster artwork")
     env = next(op[3] for op in declarations if gl.opcode(op) == 89 and op[2] == 10)
 

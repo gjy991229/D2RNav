@@ -62,12 +62,16 @@ struct Shader {
         for (size_t i = 0; i < word(28); ++i) {
             size_t chunk = word(32 + 4 * i);
             if (chunk + 8 > code.size()) throw std::runtime_error("invalid chunk");
-            if (memcmp(code.data() + chunk, tag, 4)) continue;
+            // ISG1/OSG1 add a stream index before and min precision after each record.
+            if (memcmp(code.data() + chunk, tag, 3)) continue;
+            const bool extended = code[chunk + 3] == '1';
+            if (!extended && code[chunk + 3] != tag[3]) continue;
+            const size_t stride = extended ? 32 : 24;
             size_t start = chunk + 8, end = start + word(chunk + 4);
-            if (end > code.size() || start + 8 > end || word(start) > (end - start - 8) / 24)
+            if (end > code.size() || start + 8 > end || word(start) > (end - start - 8) / stride)
                 throw std::runtime_error("invalid signature");
             for (size_t j = 0; j < word(start); ++j) {
-                size_t pos = start + 8 + j * 24, name = start + word(pos);
+                size_t pos = start + 8 + j * stride + (extended ? 4 : 0), name = start + word(pos);
                 if (name >= end || !memchr(code.data() + name, 0, end - name))
                     throw std::runtime_error("invalid semantic");
                 process(reinterpret_cast<const char*>(code.data() + name), word(pos + 4),
@@ -75,7 +79,7 @@ struct Shader {
             }
             return;
         }
-        throw std::runtime_error("expected DXBC ISGN and OSGN");
+        throw std::runtime_error("missing shader input or output signature");
     }
 };
 

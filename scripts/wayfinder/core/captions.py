@@ -7,6 +7,7 @@ import unicodedata
 CONFIG = Path(__file__).resolve().parents[3] / "config"
 DEFAULT_LOCALE = "sgCN"
 WAYPOINT = 167
+NAMED_BOSSES = (141, 142, 143, 145, 154, 155, 157, 166)
 LABELS = 173
 RESERVED = {0, 146, 147, 148, 149}
 

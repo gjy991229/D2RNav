@@ -11,7 +11,7 @@ from tools.bin_full.ui.build import code, variant_start
 from tools.display.grid_link import chunks
 from tools.pixel.profiles import LANGUAGES, MODES, read, source
 from tools.pixel.release import (
-    COMPUTE, DEFAULT_OUT, PREFIX, SHADERS, SHARED, UI_NAME, VERSION, files_for, tree_hash,
+    COMPUTE, DEFAULT_OUT, PREFIX, ROOT, SHADERS, SHARED, UI_NAME, VERSION, files_for, tree_hash,
 )
 
 # Bright-ring Map with ordinary cow history and live-only elite markers.
@@ -73,7 +73,43 @@ def verify(out):
     return manifest
 
 
+def verify_pipelines(out, native):
+    """Create each shipped pipeline on one adapter per hardware/driver pair."""
+    import subprocess
+    from scripts.wayfinder.compat.pso import check
+
+    check.OUT.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["cmd", "/c", str(check.SRC / "build.cmd")], cwd=check.OUT, check=True)
+    work = out / "shaders"
+    vertex = check.Package(work / "vs_ui_v.bin")[0]
+    fullscreen = check.Package(native / "vs_fullscreen_v.bin")[0]
+    jobs = {"attenuation": (fullscreen, check.Package(work / "ps_global_attenuation_p.bin")[0])}
+    for lang in LANGUAGES:
+        for name in COMPUTE:
+            jobs[f"{lang}/{name}"] = (check.Package(work / lang / "compute" / name)[0],)
+        for mode in MODES:
+            pixels = check.Package(work / lang / mode / UI_NAME)
+            for i in range(pixels.count):
+                jobs[f"{lang}/{mode}/{i}"] = (vertex, pixels[i])
+
+    adapters = {}
+    for device in check.inventory():
+        key = device["vendor"], device["device"], device["driver"]
+        adapters.setdefault(key, device)
+    require(adapters, "No hardware adapter found")
+    for device in adapters.values():
+        results = check.run(device["index"], list(jobs.values()), 1)
+        failures = {k: r["hr"] for k, r in zip(jobs, results, strict=True) if int(r["hr"], 16)}
+        require(not failures, f"{device['name']}: {failures}")
+        print(device["name"], len(results), "pipelines passed", flush=True)
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--out", type=Path, default=DEFAULT_OUT)
-    verify(cli.parse_args().out)
+    cli.add_argument("--gpu", action="store_true", help="Also create D3D12 pipelines")
+    cli.add_argument("--native", type=Path, default=ROOT / "artifacts/vfx-stock-95039/native")
+    args = cli.parse_args()
+    verify(args.out)
+    if args.gpu:
+        verify_pipelines(args.out, args.native)

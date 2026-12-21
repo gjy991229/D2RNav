@@ -9,7 +9,7 @@ int2 kurastPreset(uint levelId,bool emitPins){
  }
  templeLevel=levelId;temples=0;
  W=10;H=8;regionFlags=0;
- lowWord=game*0x6ac690c5u+666u+levelId;carryWord=666;rollCount=0;
+ fieldRng=levelRng(levelId);
  skipRng(10);
  LOOP for(uint k=0;k<80;k+=stepOnce)WORK_AT(k).x=(k%10==0||k%10==9||k<10||k>=70)?512:0;
  bool bazaar=levelId==80;

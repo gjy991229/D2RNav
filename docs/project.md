@@ -1,38 +1,50 @@
-# D2RNav 3.1.0 · BIN 工作版构建与验证
+# D2RNav 4.0.0 · 构建与验证
 
 [安装](../README.md) · [自定义工具](../developer/README.md) · [中文 Full 基线](../tools/bin_full/README.md) · [历史 Grid 回放](../tools/grid/README.md)
 
-此分支沿用根目录 VERSION。生成 12 个本地 ZIP 和 Windows 编辑器不会创建标签、上传文件或安装模组。游戏为 D2R 3.4.95039 高清模式、地狱难度。
+根目录 VERSION 决定包名和编辑器显示的版本号。生成 12 个本地 ZIP 和 Windows 编辑器不会创建标签、上传文件或安装模组。目标为 D2R 3.4.95039 高清模式。普通、噩梦和地狱共用一套推算，低难度的实机取种仍待验证。
 
 ## 本地复建
 
-在 Windows x64 的仓库根目录执行。需要 Windows SDK 10.0.26100.0、系统 D3DCompiler、微软雅黑、Arial 和 Malgun Gothic。此批 ZIP 和 EXE 使用相同的 Python 3.10.10、Pillow 9.5.0、PyInstaller 5.11 环境。更换系统字库或 Pillow 版本可能改变渲染哈希。验证时保留 Python 断言。
+在 Windows x64 的仓库根目录执行。需要 Windows SDK 10.0.26100.0、系统 D3DCompiler、微软雅黑、Arial 和 Malgun Gothic。独立标准包使用 Python 3.12 及固定字形。编辑器使用 Python 3.10.10、Pillow 9.5.0 和 PyInstaller 5.11，复用标准包的原始字形。更换系统字库或 Pillow 版本可能改变自定义文本的渲染哈希。验证时保留 Python 断言。
 
-准备四份原版 95039 着色器 `cs_light_bin_c.bin`、`cs_light_grid_c.bin`、`ps_global_attenuation_p.bin` 和 `ps_ui_p.bin`，放在 `artifacts/vfx-stock-95039/native`。将已有的 `shader_tool.exe` 放在 `artifacts/grid/studio`，也可以在 bundle 命令中使用 `--native` 与 `--assembler` 指定来源。构建时检查来源哈希。
+准备五份原版 95039 着色器 `cs_light_bin_c.bin`、`cs_light_grid_c.bin`、`ps_global_attenuation_p.bin`、`vs_ui_v.bin` 和 `ps_ui_p.bin`，放在 `artifacts/vfx-stock-95039/native`。将已有的 `shader_tool.exe` 放在 `artifacts/grid/studio`，也可以在 bundle 命令中使用 `--native` 与 `--assembler` 指定来源。构建时检查来源哈希。
 
 ```powershell
-python -B -m unittest tools.bin_full.test_build tools.bin_full.compute.test_portable
 python -B -m tools.grid.bundle
-python -B -m tools.grid.release
-python -B tools/display/build_exe.py --output artifacts/bin-all-95039/developer
-python -B -m tools.grid.check_builder --exe artifacts/bin-all-95039/developer/D2RNavBuilder.exe --packages artifacts/bin-all-95039/packages --out artifacts/bin-all-95039/validation-3.1.0.json --seed 95039
+python -B -m unittest tools.bin_full.test_build tools.bin_full.compute.test_portable tools.bin_full.compute.test_destinations tools.bin_full.ui.test_units tools.pixel.test_release
+python -B -m unittest tools.display.test_monster_labels tools.display.test_advanced tools.display.test_file_plan tools.display.test_settings_canvas tools.display.test_desktop_targets tools.display.test_adaptive_atlas
+python -B -m tools.pixel.release --jobs 3
+python -B -m tools.pixel.verify
+python -B tools/display/build_exe.py --output artifacts/v4.0.0/developer
+python -B -m tools.grid.check_builder --exe artifacts/v4.0.0/developer/D2RNavBuilder.exe --packages artifacts/v4.0.0/pixel/packages --out artifacts/v4.0.0/developer/validation-4.0.0.json --seed 95039
 ```
 
 1. [bundle](../tools/grid/bundle.py) 从固定输入生成 `artifacts/grid/studio/render.zip`。保留整合和纯导航两套 BIN、Grid、全局衰减以及 UI 模板。直接重建时无需提取旧发行包。
-2. [release](../tools/grid/release.py) 通过 [navwatch](../tools/display/navwatch.py) 导出四种模式和三种语言，逐个解压并检查目录摘要，在 `artifacts/bin-all-95039/packages` 写入清单及 ZIP 校验值。可用 `--out` 修改目录。
-3. [check_builder](../tools/grid/check_builder.py) 在单独的临时目录运行 EXE。比较 12 份标准输出和 14 份配置，覆盖四份纯导航、定制布局、筛选、预设、旧配置和随机样式。EXE 从父目录创建 D2RNav，已有同名目录时中止。
-4. 校验通过后，将 12 个 ZIP、manifest.json、SHA256SUMS 同步至 `packages`。将 EXE、它的独立 SHA256SUMS 和验证 JSON 放入 `developer`。运行 `python -B -m unittest tools.bin_full.test_packages` 复查仓库中的实际文件。此项只需要 Python 标准库。
+2. [Pixel1024](../tools/pixel/README.md) 独立生成三语言四模式 ZIP。`tools.pixel.verify` 核对每个文件、布局、计算和图形着色器，输出在 `artifacts/v4.0.0/pixel/packages`。编辑器只内置模板、资源和计算程序，导出时编译像素着色器。
+3. [check_builder](../tools/grid/check_builder.py) 在隔离目录运行 EXE。标准预设逐项对照独立 ZIP，自定义配置与相同 JSON 的源码导出逐项对照。目录哈希使用排序后的相对路径、零字节和逐文件 SHA-256 原始摘要，忽略 ZIP 压缩参数及时间戳。
+4. 校验通过后，移走 `packages` 中的旧版 ZIP，将 `artifacts/v4.0.0/pixel/packages` 下的 12 个 ZIP、manifest.json、SHA256SUMS 同步至 `packages`。将 EXE、它的独立 SHA256SUMS 和验证 JSON 放入 `developer`。运行 `python -B -m unittest tools.bin_full.test_packages` 复查仓库中的实际文件。此项只需要 Python 标准库。
 
 ## 当前生产路径
 
+[Pixel1024](../tools/pixel/README.md) 通过原版玩家图标进行地图绘制。配套的顶点程序与像素程序必须同时使用，无需替换 Units 图集。地图模式将字体压入着色器常量，其他模式使用 HUD 双密度字库。
+
+- 标准 ZIP 通过 [package_settings](../tools/grid/release.py) 将导航和怪物绘制大小设为 80%，隐藏 8 个具名首领导航目标，保留任务、楼层、小站和实时怪物标记。红门区域 133–136 的基础导航表为空。编辑器默认使用原尺寸并显示具名首领导航。复现标准 ZIP 时，在对应语言和模式的配置中加入 `"contentScale": 80, "statusDetails": false, "hidden": [141, 142, 143, 145, 154, 155, 157, 166]`。
+
 - 导航由 BIN 计算。低、中、高 VFX 通常走 Grid 怪物表，极高通常走 BIN。导航段与怪物段独立传输，UI 使用 T44 或 T48 中相应的有效结果。
-- 三个 HUD 模式各有 180 项。键鼠、手柄使用独立 HUD 入口与同一个导航层。Map 只有 175 项，省略三个 HUD 布局及两份全屏字体图集。四模式的怪物标记随原生地图开关。
+- 三个 HUD 模式各有 158 项。键鼠、手柄使用独立 HUD 入口与同一个导航层。Map 有 153 项，省略三个 HUD 布局及两份全屏字体图集。四模式的怪物标记随原生地图开关。各模式使用[最高匹配难度](destinations.md)保底，不覆盖楼梯预设。
 - 关闭怪物时不生成怪物表和特效。专用 BIN 和全局衰减只发布导航，Grid 仅处理原生照明并过滤导航信号。所有导出都已移除八份角色定义。
+- 只显示普通点时仍保留精英判定信号，用于排除普通灯半径的精英。仅保留首领标记或特殊名称时，通过 [position_data](../tools/bin_full/resources.py) 复原并核对原生 95039 主表和 base，移除所有模组技能后再应用外观映射和灯光编码。环境单位不获得怪物灯和技能。普通牛独占编码 174，牛王仍是 160。编码 0 继续供其他战斗目标使用。
+- [牛场位置缓存](../tools/pixel/compute/monster/cow.hlsli)复用导航区域 39 和本次进入时间。牛王类中未确认精英品质的随从按普通牛更新位置。怪物和导航都须在各自的有效帧内，其他地图不显示历史坐标。原有词缀补偿只使用实时位置。
 - [相机定位](../tools/bin_full/compute/README.md)在每条路径独立计算。BIN 共用[五幕取种](seed-recovery.md)逻辑，原有的两份布局模板都需要一起重建。
-- 标准包仅写模组名与 95039 构建标记。自定义安装若已占用属性 368 或 369，整合时须同步核对相关表和引用。
+- 标准包和编辑器导出使用[同一份元数据](../scripts/wayfinder/mod_metadata.py)。保留模组名、`"savepath": "../"` 和 95039 构建标记。自定义安装若已占用属性 368 或 369，整合时须同步核对相关表和引用。
 - [地图防抖](automap-stability.md)以当前坐标与地图几何原点确定位置。[词缀补偿](monster-affix-flicker.md)针对短暂缺测。允许有效免疫随战斗变化。单光环归属和多人交叉仍需实机核对。
 
 ## 离线验证边界
+
+4.0.0 在 RTX 3070 和 UHD 770 上各通过 91 项 D3D12 管线创建检查，覆盖 12 个包的 84 个 UI 排列、三语言的 6 个 BIN/Grid 计算程序和 1 个全局衰减程序。复查时安装 VS 2022 Community 的 x64 C++ 工具，另备原版 `vs_fullscreen_v.bin`，运行 `python -B -m tools.pixel.verify --gpu`。这一步只创建管线。
+
+使用本地 D3D12 回放器加载简中成品 BIN，两张显卡各通过 788 帧。包括[读图与牛场往返、路线缓存](../tools/grid/check_seed_recovery.py) 560 和 72 帧，以及[小站落点、共用入口、缓存冲突](../tools/grid/check_destinations.py) 98、18 和 40 帧。校验内容是构造输入下的导航数据及缓存。另对照原版 HUD，12 个包均通过键鼠和手柄布局检查。
 
 三语言四模式的 ZIP、EXE 一致性和着色器资源检查只能证明文件与离线样本表现。进入游戏后应再覆盖四档 VFX 冷启动和切换、中央及左右地图、键鼠与手柄、DLSS、传送与跨幕加载。旧 T48 单路径回放不能验证 T44 传输。
 

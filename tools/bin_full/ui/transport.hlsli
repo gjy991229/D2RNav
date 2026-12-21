@@ -18,28 +18,48 @@ Texture2D<float4> atlas:register(t10);
 cbuffer Environment:register(b10){uint4 env[87];}
 
 static float2 mapPixelsPerUnit;
+#ifdef CUSTOM_UI
+static bool hdCaption;
+float unitsFont(uint n){
+ uint y=n/896u;
+ #if COW_CACHE
+ return atlas.Load(int3(n%896u,y+(y>=300u?352u:0u),0)).a;
+ #else
+ return atlas.Load(int3(n%896u,y+(y>=300u?52u:0u),0)).a;
+ #endif
+}
+#endif
 
 Texture2D<float4> p3Field:register(t44);
 static const uint VOID32=0xffffffffu;
 static bool p3UseGrid=false;
 uint p3Fold(uint h,uint v){return (h^v)*16777619u;}
-uint p3T44(uint sid,uint i,bool header){
+uint p3Raw(uint j){
+ return f32tof16(p3Field.Load(int3(64u+2u*(j&255u),128u+2u*(j>>8u),0)).x)&7u;
+}
+uint p3T44(uint sid,uint i){
  uint bit=i*32u;
  uint first=bit/3u;
  uint offset=bit-first*3u;
- uint start=header?(sid-1u)*64u:(sid==1u?0u:9568u);
- first+=start;
+ first+=sid==1u?0u:9568u;
  uint v=0;
  [loop]for(uint k=0;k<11u+uint(offset==2u);++k){
-    uint j=first+k;
-    uint2 q=uint2(64u+2u*(j&255u),header?126u:128u+2u*(j>>8u));
-    uint symbol=f32tof16(p3Field.Load(int3(q,0)).x)&7u;
+    uint symbol=p3Raw(first+k);
     v|=(k==0u?symbol>>offset:symbol<<((3u*k-offset)&31u));
  }
  return v;
 }
-uint p3B(uint i){return p3T44(1u,i,false);}
-uint wordAt(uint n){return p3T44(2u,n-216u,false);}
+// Fixed-coordinate reads run on full-screen paths. Keep them parallel.
+uint p3FastWord(uint sid,uint i){
+ uint start=(sid==1u?0u:9568u)+i*32u/3u;
+ uint skip=i*32u%3u;
+ uint v=p3Raw(start)>>skip;
+ [unroll]for(uint k=1u;k<11u;k++)v|=p3Raw(start+k)<<(3u*k-skip);
+ if(skip==2u)v|=p3Raw(start+11u)<<31u;
+ return v;
+}
+uint p3B(uint i){return p3T44(1u,i);}
+uint wordAt(uint n){return p3T44(2u,n-216u);}
 #if DRAW_MONSTERS
 uint p3Piece(uint k){
  float v=volume.Load(int4(k&31u,k>>10u,(k>>5u)&31u,0)).w;
@@ -48,6 +68,17 @@ uint p3Piece(uint k){
 uint p3Grid(uint i){
  uint k=i*3u;
  return p3Piece(k)|(p3Piece(k+1u)<<11u)|(p3Piece(k+2u)<<22u);
+}
+// A coverage query needs only the symbol containing its bit. Grid pads
+// each word to three 11-bit pieces. T44 packs words without padding.
+bool gridBit(uint i,uint bit){
+ uint value=0;
+ [branch]if(p3UseGrid)value=p3Piece(3u*i+bit/11u)>>(bit%11u);
+ else{
+  uint j=i*32u+bit;
+  value=p3Raw(j/3u)>>(j%3u);
+ }
+ return (value&1u)!=0;
 }
 uint gridWord(uint i){
  uint v=0u;
@@ -61,46 +92,48 @@ P3Stream p3Empty(){
  P3Stream r={1u,VOID32,VOID32,VOID32,VOID32};
  return r;
 }
-// 0 LIVE, 1 no resource, 2 incomplete commit, 3 bad header, 4 payload,
-// 5 expired or future, 6 BIN solve disabled, 7 no valid player/solver result.
+uint p3Header(uint j){
+ return f32tof16(p3Field.Load(int3(64u+2u*j,126u,0)).x)&7u;
+}
+// Two 96-bit groups occupy exactly 64 symbols. In each group symbols 10
+// and 21 straddle adjacent words. Read the six independent lanes together.
+bool p3Committed(uint sid,uint now,out uint stamp){
+ uint start=(sid-1u)*64u;
+ uint3 head=0,tail=0;
+ [loop]for(uint k=0;k<10u;++k){
+    uint j=start+k;
+    head|=uint3(p3Header(j),p3Header(j+11u),p3Header(j+22u))<<(3u*k);
+    tail|=uint3(p3Header(j+32u),p3Header(j+43u),p3Header(j+54u))<<(3u*k);
+ }
+ uint x=p3Header(start+10u),y=p3Header(start+21u);
+ uint a=head.x|(x<<30),b=(head.y<<1)|(x>>2)|(y<<31),c=(head.z<<2)|(y>>1);
+ x=p3Header(start+42u);y=p3Header(start+53u);
+ uint d=tail.x|(x<<30),e=(tail.y<<1)|(x>>2)|(y<<31),f=(tail.z<<2)|(y>>1);
+ stamp=b;
+ uint check=p3Fold(p3Fold(p3Fold(p3Fold(p3Fold(2166136261u,a),b),c),d),e);
+ uint descriptor=sid==1u?(896u<<16)|32767u:(289u<<16)|31u;
+ return a==0xd2440110u+sid&&d==descriptor&&
+        check==f&&now-c<=1u&&c-b<=1u&&now-b<=1u;
+}
+// Every caller already checked p3HasField. Only complete, current packets
+// may transition to state zero. Keep the payload's independent stamp check.
 P3Stream p3Packet(uint sid,uint now){
  P3Stream r=p3Empty();
- uint2 size;p3Field.GetDimensions(size.x,size.y);
- [branch]if(all(size>=uint2(576,228))&&all(size<=32768u)){
-    uint a=p3T44(sid,0,true);
-    r.state=3u;
-    [branch]if((a&0xffffffefu)==0xd2440100u+sid){
-       uint b=p3T44(sid,1,true),c=p3T44(sid,2,true),d=p3T44(sid,3,true);
-       uint e=p3T44(sid,4,true),f=p3T44(sid,5,true);
-       uint check=p3Fold(p3Fold(p3Fold(p3Fold(p3Fold(2166136261u,a),b),c),d),e);
-       [branch]if(check==f&&(d>>16)==(sid==1u?896u:289u)){
-          r.state=2u;r.stamp=b;
-          [branch]if((a&16u)&&(d&65535u)==(sid==1u?32767u:31u)){
-             r.state=5u;
-             [branch]if(now-c<=1u&&c-b<=1u&&now-b<=1u){
-                r.state=4u;
-                [branch]if(p3T44(sid,sid==1u?87u:40u,false)==b){
-                   if(sid==2u){
-                      r.mode=wordAt(236);
-                      if(r.mode==0u || (r.mode&0xfffffffcu)==0x57460100u)r.state=0u;
-                   }else{
-                      r.mode=p3B(80u);
-                      [branch]if((r.mode&0xffffff10u)==0x50334d00u){
-                         r.state=6u;
-                         [branch]if(r.mode&32u){
-                            r.state=7u;
-                            [branch]if(p3B(111u)==0x4d570402u){
-                               r.regular=p3B(0u);r.special=p3B(1u);
-                               r.state=(r.regular<=512u&&r.special<=32u)?0u:4u;
-                            }
-                         }
-                      }
-                   }
-                }
-             }
+ [branch]if(p3Header((sid-1u)*64u)==sid){
+  [branch]if(p3Committed(sid,now,r.stamp)){
+    [branch]if(p3T44(sid,sid==1u?87u:40u)==r.stamp){
+       if(sid==2u){
+          r.mode=wordAt(236);
+          if(r.mode==0u || (r.mode&0xfffffffcu)==0x57460100u)r.state=0u;
+       }else{
+          r.mode=p3B(80u);
+          [branch]if((r.mode&0xffffff30u)==0x50334d20u && p3B(111u)==0x4d570402u){
+             r.regular=p3B(0u);r.special=p3B(1u);
+             if(r.regular<=512u&&r.special<=32u)r.state=0u;
           }
        }
     }
+  }
  }
  return r;
 }
@@ -140,31 +173,72 @@ bool p3HasField(){
  uint2 size;p3Field.GetDimensions(size.x,size.y);
  return all(size>=uint2(576,228))&&all(size<=32768u);
 }
-uint p3Raw(uint j){
- return f32tof16(p3Field.Load(int3(64u+2u*(j&255u),128u+2u*(j>>8u),0)).x)&7u;
-}
 uint p3NByte(uint word,uint lane){
  uint bit=word*32u+lane*8u;
  uint j=9568u+bit/3u;
  uint v=p3Raw(j)|(p3Raw(j+1u)<<3)|(p3Raw(j+2u)<<6)|(p3Raw(j+3u)<<9);
  return (v>>(bit%3u))&255u;
 }
-uint p3FastWord(uint sid,uint i){
- uint start=(sid==1u?0u:9568u)+i*32u/3u;
- uint skip=i*32u%3u;
- uint v=p3Raw(start)>>skip;
- [unroll]for(uint k=1u;k<11u;k++)v|=p3Raw(start+k)<<(3u*k-skip);
- if(skip==2u)v|=p3Raw(start+11u)<<31u;
- return v;
+// Match cowCoverage. Only visibility bits use this fold.
+float2 dotCell(float2 delta){
+ #if !defined(CUSTOM_UI) || COW_CACHE
+ float2 size=float2(896,512),p=delta+.5*size;
+ p-=sign(delta)*clamp(abs(delta)-.5*size,0.,float2(8,84));
+ return min(abs(p-2.*size*round(p/(2.*size))),size-.25);
+ #else
+ return clamp(delta+float2(448,256),0.,float2(895.75,511.75));
+ #endif
 }
 bool p3Visible(float2 delta){
  // M2 is exactly 0 or 0x505216. The second-lowest bit distinguishes
  // the two encodings. For dense frames use the full renderer.
  uint key=2u*32u+1u;
  if((p3Raw(key/3u)&(1u<<(key%3u)))==0u)return true;
- uint2 cell=(uint2)clamp(delta+float2(448,256),0.,float2(895.,511.));
+ uint2 cell=(uint2)dotCell(delta);
  uint bit=(744u+(cell.x>>3u))*32u+(cell.y>>4u);
  return (p3Raw(bit/3u)&(1u<<(bit%3u)))!=0u;
 }
 
 bool p4GridOnly(){return env[85].w!=0u&&env[86].w!=0u;}
+#if DRAW_MONSTERS
+// The validated navigation packet is the only scene authority. Both
+// routes already enforce the UI one-tick limit. Date the observation
+// against N's entry frame even if Grid and N straddle a presentation.
+uint confirmedCowRun(out uint stamp){
+ uint now=env[49].z;
+ stamp=0u;
+ if(!p3HasField())return 0u;
+ P3Stream n=p3Packet(2u,now);
+ if(n.state!=0u||(n.mode&~1u)!=0x57460102u||p3FastWord(2u,23u)!=39u)return 0u;
+ uint flags=p3FastWord(2u,9u);
+ uint run=((flags>>25u)<<16u)|(p3FastWord(2u,13u)>>16u);
+ stamp=gridWord(87u);
+ uint elapsed=stamp-(n.stamp-run);
+ return elapsed<=0x800000u?elapsed:0u;
+}
+#endif
+
+#if DRAW_MONSTERS && MAP_MODE
+uint chooseMarkers(uint now,bool haveField,out P3Stream b,out P3Stream g){
+ g=p3Volume(now);
+ b=p3Empty();
+ [branch]if(g.state==0u&&g.stamp!=now&&haveField&&!p4GridOnly()){
+    [branch]if(p3Raw(928u)==(now&7u))b=p3Packet(1u,now);
+ }
+ uint route=p3Pick(b,g);
+ p3UseGrid=(route==2u);
+ return route;
+}
+bool possibleMarker(float2 px){
+ uint2 cell=uint2(dotCell(px));
+ uint word=744u+(cell.x>>3u),bit=cell.y>>4u;
+ uint j=word*32u+bit;
+ bool hasBin=p3Header(0u)==1u && ((p3Raw(21u)&4u)==0u || ((p3Raw(j/3u)>>(j%3u))&1u)!=0u);
+ uint3 dim;volume.GetDimensions(dim.x,dim.y,dim.z);
+ [branch]if(all(dim==uint3(32,8,32))){
+    bool hasGrid=(p3Piece(6u)&2u)==0u||((p3Piece(3u*word+bit/11u)>>(bit%11u))&1u)!=0u;
+    hasBin=hasGrid||hasBin;
+ }
+ return hasBin;
+}
+#endif

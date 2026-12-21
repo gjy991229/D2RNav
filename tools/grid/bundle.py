@@ -4,18 +4,18 @@ import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
-import re
 import shutil
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 import zipfile
 
 from scripts.wayfinder.core import build as core
 from scripts.wayfinder.core.captions import labels
+from scripts.wayfinder.mod_metadata import BUILD_FILE
 from tools.bin_full import attenuation, build, resources
 from tools.bin_full.ui import build as ui
+from tools.bin_full.ui import units
 
 ROOT = build.ROOT
-WF = ROOT / "scripts/wayfinder"
 TARGET = ROOT / "artifacts/grid/studio"
 DEFAULT_NATIVE = ROOT / "artifacts/vfx-stock-95039/native"
 HUD = {
@@ -25,58 +25,53 @@ HUD = {
 }
 
 
-def panel_template():
-    """Use the same panel layout as Wayfinder, sourcing the words from N."""
-    render = WF / "render"
-    compose = Path(__file__).with_name("compose.hlsl").read_text("utf8")
-    start = compose.index('#include "contract.hlsli"')
-    source = compose[start:compose.index('#else\n#include "edge.hlsli"')]
-
-    def include(m):
-        name = m[1]
-        if name == "atlas.hlsli":
-            return "@@atlas@@"
-        path = (WF / "core" if name == "contract.hlsli" else render) / name
-        return expand(path.read_text("utf8"))
-
-    def expand(text):
-        return re.sub(r'^[ \t]*#include "([^"]+)"', include, text, flags=re.M)
-
-    source = expand(source)
-    source = re.sub(r"bins\[0\].words\[([^\]]+)\]", r"wordAt(\1)", source)
-    return source[source.index("static const uint WF_CAPACITY"):]
-
-
-def render_assets(z, native):
+def render_assets(z, native, work, sdk):
+    from tools.pixel import release as pixel
     stock = (native / "ps_ui_p.bin").read_bytes()
     if sha256(stock).hexdigest() != ui.STOCK_SHA:
         raise ValueError("Expected stock 95039 UI")
     z.writestr("ui.bin", stock)
-    z.writestr("Head.hlsl", panel_template())
     ui.artwork()  # Check glyphs before embedding the unmodified descriptors.
     z.write(resources.ASSETS / "glyphs.bin", "glyphs.bin")
-    for filename in ("full.hlsl", "navigation.hlsli", "markers.hlsli", "transport.hlsli"):
-        z.write(ui.HERE / filename, "ui/" + filename)
     for lang in ("zhCN", "enUS", "koKR"):
         locale = ROOT / "tools/display/locales" / (lang + ".json")
         table = labels(None if lang == "zhCN" else locale)
         z.writestr(lang + ".json", json.dumps(table, ensure_ascii=False))
 
-    with zipfile.ZipFile(WF / "assets/common.zip") as common:
-        keep = {k for k in common.namelist() if not k.startswith(resources.SHADERS)}
+    with zipfile.ZipFile(resources.COMMON) as common:
+        keep = {k for k in common.namelist() if not k.startswith(resources.SHADERS) and k != BUILD_FILE}
     for key, raw in resources.data(build.BASE):
+        if key == BUILD_FILE:
+            continue  # The exporter writes the shared metadata once.
         if key in HUD:
             z.writestr(HUD[key], raw)
         elif "navwatch_full" in key:
             if key.endswith("_full.sprite"):
                 z.writestr("sprite.header", raw[:40])
+        elif key in units.FILES:
+            continue  # Pixel1024 uses the native Units sprites.
         else:
             z.writestr("mod/" + key, raw)
+    for key, raw in resources.position_data().items():
+        if "mod/" + key not in z.NameToInfo:
+            raise ValueError(f"Missing full resource for {key}")
+        z.writestr("position/" + key, raw)
     keep.update(resources.SHADERS + name for name in build.SHADERS)
     z.writestr("nav_files.json", json.dumps(sorted(keep)))
     ga = native / attenuation.NAME
-    z.writestr("mod/" + resources.SHADERS + ga.name, attenuation.build(ga))
-    z.writestr("ga_navigation.bin", attenuation.build(ga, navigation_only=True))
+    for key, raw in pixel.common_files().items():
+        if key not in ("modinfo.json", BUILD_FILE) and z.read("mod/"+key) != raw:
+            raise ValueError("Pixel1024 input mismatch: " + key)
+    pixel.compile_shared(native, work, sdk)
+    for name in pixel.SHARED:
+        z.write(work / name, "mod/" + resources.SHADERS + name)
+    z.writestr("ga_navigation.bin", attenuation.build(ga, navigation_only=True, source=pixel.HERE / "attenuation.hlsl"))
+    for file in pixel.UI.glob("*.hlsl*"):
+        z.write(file, "pixel/ui/" + file.name)
+    for lang in pixel.LANGUAGES:
+        for file in (pixel.ASSETS / lang).iterdir():
+            if file.is_file():
+                z.write(file, "pixel/" + lang + "/" + file.name)
 
 
 def bundle(native=DEFAULT_NATIVE, assembler=TARGET / "shader_tool.exe", sdk=core.SDK):
@@ -92,7 +87,7 @@ def bundle(native=DEFAULT_NATIVE, assembler=TARGET / "shader_tool.exe", sdk=core
         work = Path(tmp)
         archive = work / "render.zip"
         with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as z:
-            render_assets(z, native)
+            render_assets(z, native, work, sdk)
             for key, raw in studio.bundle(z, native, assembler, work, sdk).items():
                 z.writestr("mod/" + key, raw)
         with zipfile.ZipFile(archive) as z:

@@ -1,7 +1,26 @@
-// One active 8 x 4 x 4 group solves navigation. All groups retain the
+// One active group solves navigation. All groups retain the
 // same x/y coverage for the native 8 x 4 light binning pass in z=0.
 #ifdef WF_BIN_PACKET
+// Town anchors fit below bit 31. This bit records a verified fade, so a
+// second, even thinner frame at the same camera is not a fresh bare spawn.
+static const uint TOWN_FADING=0x80000000u;
+// The packet reader already checked the clock and both integrity fields.
+// A departure can leave a bare anchor behind, even across a long load.
+bool leavingTown(uint g,uint marker,bool moved){
+ // A real camp anchor has a fixed position in Act I. The two Act II
+ // layouts share a position but use different marker types.
+ uint previous=WF_WORD(224)&~TOWN_FADING;
+ if(marker&&previous&&(marker<256u)==(previous<256u)&&previous!=marker)return false;
+ uint act=WF_WORD(219),motion=WF_WORD(226);
+ if(!moved&&(priorOk!=N_CONTINUOUS||act!=nowAct||!(WF_WORD(224)&TOWN_FADING)))return false;
+ if(act!=nowAct&&!(sceneActs>>CLOSE_SITE_SHIFT&ACT_BITS))return false;
+ return priorOk&&WF_WORD(223)==SEED_OK&&act>=1u&&act<=5u&&
+        WF_WORD(220)==proof(g,act)&&WF_WORD(238)==g&&
+        WF_WORD(230)==(proof(g,act)^WF_WORD(242)^motion);
+}
 void navigate(uint lane){
+ uint marker=0;
+ bool direct=false;
  uint entries;lights.GetDimensions(entries);
 #else
 [numthreads(8,4,WORKERS/32)]
@@ -14,21 +33,20 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
  if(used(counts[0])>WF_LIMIT)return;
 #endif
  uint total=layout[2].y+layout[3].x;
-#ifdef WF_BIN_PACKET
-#define SEED_SLOT(i) packet[(i)-216]
-#else
-#define SEED_SLOT(i) bins[0].words[i]
-#endif
  if(lane==0){
-  SEED_SLOT(WF_STATUS)=0;
+#ifndef WF_BIN_PACKET
+  // The private BIN record is always finalized by publish(). On a cold
+  // frame lane 20 may still be clearing its status word at this point.
+  WF_WORD(WF_STATUS)=0;
+#endif
   mapStep=1;
   stHash=0;landmarkIndex=0xffffffffu;gridFromTown=0;nearestRank=0xffffffffu;gridHash=0;ready=0;matching=0;alternate=0;phase=0;stage=0;found=0;failed=0;chosen=0xffffffff;maximum=0;evidenceHash=0;resumeAt=0;moreWork=0;face=4;anchor=0;nowAct=0;
   observed=0;floors=0;firstFloor=0xffffffffu;ranked=0;fullViews=0;useGuard=0;
   actIndex=0xffffffffu;actorIndex=0xffffffffu;
   siteIndex=0xffffffffu;sceneActs=0;
  }
- // 4096 occupancy bits, one word per lane.
- WORK_AT(lane).x=0;
+ // Only the first 128 words hold the 4096 occupancy bits.
+ if(lane<128u)WORK_AT(lane).x=0;
  GroupMemoryBarrierWithGroupSync();
  LOOP for(uint i=lane;i<total&&i<65536;i+=WORKERS){
    uint k=lightOffset(i);if(k+1>=entries)break;
@@ -72,6 +90,10 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
  if(!lane&&actIndex!=0xffffffffu){
    uint k=lightOffset(actIndex&65535);
    float r=lights[k+1].w;
+#ifdef WF_BIN_PACKET
+   direct=r==48.625||(r>=175.625&&r<=228.625);
+   if(r==224.625||r==225.625)marker=uint(r);
+#endif
    if(r>=175.625&&r<=228.625){
     bool fixedTile=r<200;
     uint2 tile=uint2(round((worldXZ(lights[k].xyz)-5)*.1));
@@ -106,7 +128,7 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
      anchor=pairKey(nowAct==4?uint2(1009,1008):uint2(1019,1004));
    }
  }
- if(!lane&&stage&&face>=6&&SEED_SLOT(224)==(0x427019b0u^face)){
+ if(!lane&&stage&&face>=6&&WF_WORD(224)==(0x427019b0u^face)){
    gridFromTown=face-2;
    anchor=pairKey(face==6?uint2(1009,1008):uint2(1019,1004));
  }
@@ -133,6 +155,9 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
   }
   GroupMemoryBarrierWithGroupSync();
  }
+#ifdef WF_BIN_PACKET
+ if(!lane&&!stage)WF_WORD(224)&=~TOWN_FADING;
+#endif
  if(stage){
   LOOP for(uint i=lane;i<961;i+=WORKERS)cells[i]=0;
   if(face>=4){
@@ -192,18 +217,26 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
   if(!lane){
    uint h=(gridFromTown*0xb382127bu)^gridHash^(anchor*16777619u)^(face<<27)^uint(alternate.x*123+alternate.y*733);
    stHash=h;
-   uint cached=SEED_SLOT(217);
-   bool known=SEED_SLOT(216)==SEED_KEY&&SEED_SLOT(218)==~cached;
-   bool same=SEED_SLOT(221)==h&&SEED_SLOT(222)==evidenceHash;
-   if(same && ((known&&SEED_SLOT(223)==SEED_OK)||(!known&&SEED_SLOT(223)==SEED_REJECTED)))stage=0;
+   uint cached=WF_WORD(217);
+   bool known=WF_WORD(216)==SEED_KEY&&WF_WORD(218)==~cached;
+   bool same=WF_WORD(221)==h&&WF_WORD(222)==evidenceHash;
+   if(same && ((known&&WF_WORD(223)==SEED_OK)||(!known&&WF_WORD(223)==SEED_REJECTED)))stage=0;
+#ifdef WF_BIN_PACKET
+   if(face<4u&&direct)marker=anchor;
+   // Apply the same locality test as observeAct. A town still streaming
+   // out behind a distant landing must not launch an inversion there.
+   float distance=sceneRange(float2(unpackKey(anchor))*5.f+(direct?3.f:2.5f));
+   if(distance>160.f){stage=0;WF_WORD(224)&=~TOWN_FADING;}
+   else if(stage&&known&&leavingTown(cached,marker,distance>(direct?.75f:2.f)))stage=2;
+#endif
    if(stage){
     loadTownRules(face);
     // Only invalid (unpublished) state may carry a continuation. The world
     // geometry fields are not live until the seed has been committed.
-    if(!known&&same&&SEED_SLOT(223)==SEED_BUSY&&
-       SEED_SLOT(235)==(h^evidenceHash^SEED_SLOT(232)^SEED_SLOT(233)^SEED_SLOT(234))){
-     resumeAt=SEED_SLOT(232);
-     if(SEED_SLOT(233)){chosen=maximum=SEED_SLOT(234);found=1;}
+    if(!known&&same&&WF_WORD(223)==SEED_BUSY&&
+       WF_WORD(235)==(h^evidenceHash^WF_WORD(232)^WF_WORD(233)^WF_WORD(234))){
+     resumeAt=WF_WORD(232);
+     if(WF_WORD(233)){chosen=maximum=WF_WORD(234);found=1;}
     }
    }
   }
@@ -255,16 +288,25 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
      InterlockedOr(ready,1u<<view);
      bool complete=present==ruleAt(3)&&extra==guardSize(face);
      if(complete)InterlockedOr(fullViews,1u<<view);
-     uint cached=SEED_SLOT(217);
-     if(complete&&SEED_SLOT(216)==SEED_KEY&&SEED_SLOT(218)==~cached&&confirmGame(cached,face))
-      InterlockedOr(matching,1u<<view);
     }
+    // Verifying an existing seed needs no enumeration of missing tiles.
+    // A partial pair can support a prior but never qualify a new seed.
+    uint cached=WF_WORD(217);
+#ifdef WF_BIN_PACKET
+    // Require both rooms and at least 16 bits after accounting for all
+    // model/start choices when checking a single pre-existing candidate.
+    bool verify=strong||(present&&extra&&mainSpace*checkSpace>=65536.*hypotheses*modelCount(face));
+#else
+    bool verify=strong&&present==ruleAt(3)&&extra==guardSize(face);
+#endif
+    if(verify&&WF_WORD(216)==SEED_KEY&&WF_WORD(218)==~cached&&confirmGame(cached,face))
+     InterlockedOr(matching,1u<<view);
    }
    GroupMemoryBarrierWithGroupSync();
    // A full room footprint resolves half-cell aliases before comparing
    // partial hypotheses that simply put whole rows outside the room.
    uint aligned=fullViews?fullViews:ready;
-   bool reuse=matching==aligned&&countbits(aligned)==1;
+   bool reuse=countbits(aligned)==1&&(matching&aligned)!=0;
    if(!reuse&&aligned){
     // Keep observations for each alignment separate. Check uniqueness
     // over all matching views, both orders and both room schedules.
@@ -277,6 +319,16 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
      uint job=lane<extra*(width+1)?lane/(width+1):(lane-extra)/width;
      uint share=width+uint(job<extra);
      uint task=lane-job*width-min(job,extra);
+#if defined(WF_BIN_PACKET) && WORKERS == 512
+     // Kurast's twelve primary schedules have unequal search costs.
+     // Give each a contiguous range and number its tasks from zero.
+     if(face==5u&&!fromGuard){
+        if(lane<32u){job=lane<16u?0u:4u;share=16u;task=lane&15u;}
+        else if(lane<128u){job=lane<64u?2u:lane<96u?6u:9u;share=32u;task=lane&31u;}
+        else if(lane<320u){job=lane<192u?1u:lane<256u?5u:11u;share=64u;task=lane&63u;}
+        else{job=lane<368u?3u:lane<416u?7u:lane<464u?8u:10u;share=48u;task=(lane-320u)%48u;}
+     }
+#endif
      bool partial=!(fullViews&(1u<<slot));
      if(fromGuard)loadGuardQR(face,lane);
      else loadTownQR(face,lane);
@@ -293,38 +345,47 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
      }
     }
    }
-   if(!lane){
+   // Keep the confirmed fingerprint when the view is too weak to solve.
+   if(!lane&&!aligned&&(stage==2u||matching))stage=0;
+   if(!lane&&stage){
     bool unique=found&&maximum==chosen;
     bool pending=moreWork&&!failed&&(!found||unique);
     bool commit=reuse||(!pending&&!failed&&unique);
-    bool changed=!reuse&&(!commit||SEED_SLOT(217)!=chosen||SEED_SLOT(216)!=SEED_KEY);
+    bool changed=!reuse&&(!commit||WF_WORD(217)!=chosen||WF_WORD(216)!=SEED_KEY);
     if(changed){
-       SEED_SLOT(237)=0;SEED_SLOT(220)=0;SEED_SLOT(233)=0;
-       SEED_SLOT(231)=0;SEED_SLOT(230)=0;
+       WF_WORD(237)=0;WF_WORD(220)=0;WF_WORD(233)=0;
+       WF_WORD(231)=0;WF_WORD(230)=0;
+#ifdef WF_BIN_PACKET
+       [unroll]for(uint k=0;k<8u;k++)routeMemo[k]=0;
+#endif
 #ifndef WF_BIN_PACKET
        // Old shadow slots must not resurrect the previous game.
        [unroll]for(uint s=1;s<4;s++)if(used(counts[s])<=252)bins[s].words[255]=0;
 #endif
     }
-    SEED_SLOT(221)=stHash;SEED_SLOT(222)=evidenceHash;
+    WF_WORD(221)=stHash;WF_WORD(222)=evidenceHash;
     if(commit){
      if(!reuse){
-      SEED_SLOT(217)=chosen;SEED_SLOT(218)=~chosen;SEED_SLOT(216)=SEED_KEY;
+      WF_WORD(217)=chosen;WF_WORD(218)=~chosen;WF_WORD(216)=SEED_KEY;
      }
-     SEED_SLOT(223)=SEED_OK;
+     WF_WORD(223)=SEED_OK;
+#ifdef WF_BIN_PACKET
+     // Word 224 is only needed for an alternate grid while unseeded.
+     WF_WORD(224)=marker|((reuse&&!fullViews)?TOWN_FADING:0u);
+#endif
     }else{
-     SEED_SLOT(216)=0;
-     SEED_SLOT(223)=pending?SEED_BUSY:SEED_REJECTED;
+     WF_WORD(216)=0;
+     WF_WORD(223)=pending?SEED_BUSY:SEED_REJECTED;
      if(pending){
-      SEED_SLOT(232)=resumeAt+1;SEED_SLOT(233)=found;SEED_SLOT(234)=chosen;
-      SEED_SLOT(235)=stHash^evidenceHash^(resumeAt+1)^found^chosen;
+      WF_WORD(232)=resumeAt+1;WF_WORD(233)=found;WF_WORD(234)=chosen;
+      WF_WORD(235)=stHash^evidenceHash^(resumeAt+1)^found^chosen;
       stage=0;
      }
     }
    }
   }
  }
-#undef SEED_SLOT
+#undef WF_WORD
  [branch]if(lane==0){
   stepOnce=mapStep;
   locateAndPublish();

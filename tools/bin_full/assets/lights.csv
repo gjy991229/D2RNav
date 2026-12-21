@@ -9,8 +9,6 @@ code,MonStatsEx
 0,evilhole1
 0,evilhut
 0,fetish11
-0,hellbovine
-0,larva
 0,maggotegg1
 0,maggotegg2
 0,maggotegg3
@@ -24,7 +22,6 @@ code,MonStatsEx
 0,minionspawner6
 0,minionspawner7
 0,minionspawner8
-0,minispider
 0,pantherwoman5
 0,quillbear1
 0,quillbear2
@@ -464,3 +461,4 @@ code,MonStatsEx
 170,colossal2
 172,ancientbarb3
 172,colossal3
+174,hellbovine

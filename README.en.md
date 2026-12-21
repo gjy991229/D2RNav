@@ -2,22 +2,24 @@
 
 # D2RNav
 
-Navigation and monster markers for Diablo II: Resurrected on Windows, HD graphics, Hell difficulty. Target game build 95039.
+Navigation and monster markers for Diablo II: Resurrected on Windows, HD graphics. Target game build 95039.
 
-## Repository build · 3.1.0 · BIN
+Normal, Nightmare and Hell share one solver. If several layouts match the entrance, navigation favors the highest matching difficulty. This can occasionally point to the wrong exit on Normal or Nightmare. Lower difficulties have been tested offline.
 
-The 12 packages and editor in this checkout use camera positioning and recover map seeds in all five acts. They preserve the original player definitions and select a monster source according to the active lighting path. The filenames retain the previous version number. These builds have their own checksums and have not been published as a new release. The game UI draws both navigation and monster markers. Immunities can change during combat.
+## [Version 4.0.0](VERSION) · [GitHub](https://github.com/gjy991229/D2RNav/releases/tag/v4.0.0) · [Gitee](https://gitee.com/garyi7e/D2RNav/releases/tag/v4.0.0)
 
-The mod metadata sets only the mod name. If you previously used a shared save path, back up your saves first. Your character list may differ. The editor leaves all saves in place.
+All 12 packages and the editor use camera positioning and recover map seeds in all five acts. They preserve the original player definitions and select a monster source according to the active lighting path. The game UI draws both navigation and monster markers. Immunities can change during combat.
+
+All four modes and editor exports include `"savepath": "../"` in `modinfo.json` to share the base game's character directory. Back up your saves before updating. The editor leaves all saves in place.
 
 Choose **one ZIP** by navigation mode and language. Each includes monster markers on the automap. The editor is optional.
 
 | Mode | 简体中文 · zhCN | English · enUS | 한국어 · koKR |
 |---|---|---|---|
-| Full | [zhCN · Full](packages/D2RNav-3.1.0-zhCN-Full.zip) | [enUS · Full](packages/D2RNav-3.1.0-enUS-Full.zip) | [koKR · Full](packages/D2RNav-3.1.0-koKR-Full.zip) |
-| Map | [zhCN · Map](packages/D2RNav-3.1.0-zhCN-Map.zip) | [enUS · Map](packages/D2RNav-3.1.0-enUS-Map.zip) | [koKR · Map](packages/D2RNav-3.1.0-koKR-Map.zip) |
-| Head | [zhCN · Head](packages/D2RNav-3.1.0-zhCN-Head.zip) | [enUS · Head](packages/D2RNav-3.1.0-enUS-Head.zip) | [koKR · Head](packages/D2RNav-3.1.0-koKR-Head.zip) |
-| Feet | [zhCN · Feet](packages/D2RNav-3.1.0-zhCN-Feet.zip) | [enUS · Feet](packages/D2RNav-3.1.0-enUS-Feet.zip) | [koKR · Feet](packages/D2RNav-3.1.0-koKR-Feet.zip) |
+| Full | [zhCN · Full](packages/D2RNav-4.0.0-zhCN-Full.zip) | [enUS · Full](packages/D2RNav-4.0.0-enUS-Full.zip) | [koKR · Full](packages/D2RNav-4.0.0-koKR-Full.zip) |
+| Map | [zhCN · Map](packages/D2RNav-4.0.0-zhCN-Map.zip) | [enUS · Map](packages/D2RNav-4.0.0-enUS-Map.zip) | [koKR · Map](packages/D2RNav-4.0.0-koKR-Map.zip) |
+| Head | [zhCN · Head](packages/D2RNav-4.0.0-zhCN-Head.zip) | [enUS · Head](packages/D2RNav-4.0.0-enUS-Head.zip) | [koKR · Head](packages/D2RNav-4.0.0-koKR-Head.zip) |
+| Feet | [zhCN · Feet](packages/D2RNav-4.0.0-zhCN-Feet.zip) | [enUS · Feet](packages/D2RNav-4.0.0-enUS-Feet.zip) | [koKR · Feet](packages/D2RNav-4.0.0-koKR-Feet.zip) |
 
 ## Installation
 
@@ -31,7 +33,13 @@ Choose **one ZIP** by navigation mode and language. Each includes monster marker
 - **Map** follows the automap. The center, upper-left and upper-right layouts stabilize labels and markers as you move. Closing the map hides both navigation and monster markers.
 - **Head** and **Feet** place directions above or below your character.
 
-Monster markers follow automap visibility. Arrows show direction and cannot route around walls. Navigation may take time to acquire a position after loading.
+All four standard modes draw navigation labels, arrows and monster markers at 80% of the editor's default size. Monster positions retain the original map projection.
+
+Standard packages hide navigation arrows and labels for named bosses. Area entrances and live monster markers remain visible. The editor enables named boss navigation by default. The six Uber bosses have no preset navigation targets.
+
+Pixel1024 uses the original automap icons. The standard preset shows a red dot only for errors. Monster markers follow automap visibility. Arrows show direction and cannot route around walls. Navigation may take time to acquire a position after loading.
+
+Red borders mark Dolls, Souls and Moon Lords. The editor lets you rename or hide individual labels, change colors, or export navigation alone. The Cow King name is hidden by default. A confirmed King has a red boss marker with gold horns. Empty modifier and immunity columns disappear together, leaving the crown and any named aura visible. Ordinary followers use regular dots. In the Secret Cow Level, hollow rings mark where ordinary cows were last seen as you walked or teleported away. Positions persist off screen, refresh on return, and clear on loading or leaving the area. A ring cannot confirm whether a cow is still alive or at that location.
 
 [Package hashes](packages/SHA256SUMS) · [Windows editor](developer/D2RNavBuilder.exe) · [Editor guide in Chinese](developer/README.md) · [Build notes](docs/project.md)
 

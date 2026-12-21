@@ -71,21 +71,34 @@ float labelWidth(uint id) {
     return min(float(runInfo(id) >> 15), ADAPTIVE_LIMIT);
 }
 
+#if MAP_MODE
+float readFont(uint n){return unitsFont(n);}
+#else
 float readFont(uint n){return atlas.Load(int3(n%1024,n/1024,0)).a;}
+#endif
 uint readStart(uint i){
  uint k=4*i;
  return uint(round(readFont(k)*255))|(uint(round(readFont(k+1)*255))<<8)
        |(uint(round(readFont(k+2)*255))<<16)|(uint(round(readFont(k+3)*255))<<24);
 }
 uint4 readGroup(uint i){return uint4(readStart(i*4),readStart(i*4+1),readStart(i*4+2),readStart(i*4+3));}
-float glyphTexel(uint offset){return readFont(offset+FONT_OFFSET);}
-float glyphColumn(uint letter, int2 p, float fraction) {
-    p -= int2(letter >> 14, (letter >> 9) & 31);
-    if (uint(p.x) >= TILE_X || p.y < -1 || p.y >= int(TILE_Y)) return 0.;
-    uint base = (letter & 511) * TILE_X * TILE_Y + uint(p.x);
-    uint y0 = uint(max(0, p.y)), y1 = min(TILE_Y - 1, uint(p.y + 1));
-    float upper = p.y < 0 ? 0. : glyphTexel(base + y0 * TILE_X);
-    float lower = y1 == y0 && p.y >= 0 ? 0. : glyphTexel(base + y1 * TILE_X);
+float glyphTexel(uint offset){
+#ifdef HD_FONT_OFFSET
+    float sampleValue=readFont(hdCaption?HD_FONT_OFFSET+(offset>>2):offset+FONT_OFFSET);
+    uint packed=uint(round(sampleValue*255.));
+    return hdCaption?float((packed>>((offset&3u)*2u))&3u)/3.:sampleValue;
+#else
+    return readFont(offset+FONT_OFFSET);
+#endif
+}
+float glyphColumn(uint letter, int2 p, float fraction, int density) {
+    p -= int2(letter >> 14, (letter >> 9) & 31)*density;
+    uint w=TILE_X*density, h=TILE_Y*density;
+    if (uint(p.x) >= w || p.y < -1 || p.y >= int(h)) return 0.;
+    uint base = (letter & 511) * w * h + uint(p.x);
+    uint y0 = uint(max(0, p.y)), y1 = min(h - 1, uint(p.y + 1));
+    float upper = p.y < 0 ? 0. : glyphTexel(base + y0 * w);
+    float lower = y1 == y0 && p.y >= 0 ? 0. : glyphTexel(base + y1 * w);
     return lerp(upper, lower, fraction);
 }
 
@@ -95,12 +108,16 @@ float textCoverage(uint id, float2 pos) {
     if (!info || abs(pos.x) >= min(ADAPTIVE_LIMIT, w) * .5 + .5 ||
         abs(pos.y) >= float(TILE_Y) * .5 + .5) return 0.;
     pos.x *= max(w / ADAPTIVE_LIMIT, 1.);
-    float2 uv = pos + .5 * (float2(w, TILE_Y) - 1.);
+    int density=1;
+#ifdef HD_FONT_OFFSET
+    density=hdCaption?2:1;
+#endif
+    float2 uv = pos*density + .5 * (float2(w, TILE_Y)*density - 1.);
     int2 p = int2(floor(uv));
     float2 f = frac(uv);
     // Find the letter covering the right column of this 2x2 sample.
     // Each vector holds four starts, so 40 characters take <= 4 probes.
-    uint x = uint(max(0, p.x + 1));
+    uint x = uint(max(0, p.x + 1)) >> (density-1);
     uint lo = info & 2047, hi = lo + ((info >> 11) & 15) - 1;
     [loop] while (lo < hi) {
         uint mid = (lo + hi + 1) >> 1;
@@ -111,11 +128,11 @@ float textCoverage(uint id, float2 pos) {
     uint k = (group.w >> 14) <= x ? 3 : (group.z >> 14) <= x ? 2 :
              (group.y >> 14) <= x ? 1 : 0;
     uint right = group[k], left = right;
-    if ((right >> 14) == x && x != 0) {
+    if ((right >> 14) == x && x != 0 && ((p.x+1)&(density-1))==0) {
         left = k ? group[(k - 1) & 3] : readGroup(max(lo,1u) - 1).w;
     }
-    return lerp(glyphColumn(left, p, f.y),
-                glyphColumn(right, p + int2(1,0), f.y), f.x);
+    return lerp(glyphColumn(left, p, f.y, density),
+                glyphColumn(right, p + int2(1,0), f.y, density), f.x);
 }
 
 static const float paperAlpha = .72;
@@ -215,13 +232,42 @@ float4 paintEdge(float4 scene, float2 r, float2 q, float2 direction,
 }
 
 static const uint PIN_BIT=1024;
+#if MAP_MODE
+// placement_grid reserves halfWidth+20 beside an arrow and up to 29
+// vertically. Retain that clearance when the physical quad rounds down.
+static const float2 captionSpan=float2(.5*ADAPTIVE_MAX_WIDTH+7.,15.);
+static const float2 captionGap=captionSpan+float2(20.,14.);
+// The producer bins unscaled plates. When a map step makes them larger
+// in local units, include neighbouring cells before rejecting a pixel.
+uint mapCaptionMask(uint base,float2 delta,float2 bounds,float2 inkRatio){
+    float2 cells=float2(64.,36.);
+    float2 p=(.5+.5*delta/bounds)*cells;
+    uint2 cell=uint2(clamp(p,0.,cells-1.));
+    uint mx=p3NByte(base+cell.x/4u,cell.x&3u);
+    uint my=p3NByte(base+16u+cell.y/4u,cell.y&3u);
+    [branch]if(any(inkRatio>1.0001)){
+        float2 extra=max(0.,inkRatio-1.)*(captionSpan+captionGap);
+        float2 pad=extra*.5*cells/bounds;
+        uint2 lo=uint2(clamp(p-pad,0.,cells-1.));
+        uint2 hi=uint2(clamp(p+pad,0.,cells-1.));
+        [loop]for(uint x=lo.x;x<=hi.x;++x)if(x!=cell.x)mx|=p3NByte(base+x/4u,x&3u);
+        [loop]for(uint y=lo.y;y<=hi.y;++y)if(y!=cell.y)my|=p3NByte(base+16u+y/4u,y&3u);
+    }
+    return mx&my;
+}
+float4 renderPins(float2 px,float2 inkRatio,float scale,uint viewID,uint mask){
+    const float2 origin=0.;
+#else
 float4 renderPins(float2 px,float2 origin,float2 limit,float2 units,float scale,uint viewID,float2 size){
+#endif
     float4 layer=0,scene=0;
     uint base=259+viewID*82;
+    #if !MAP_MODE
     float2 bounds=viewID?limit+23.:size*.5;
 
     uint2 cell=min(uint2(saturate(.5+.5*(px-origin)/bounds)*uint2(64,36)),uint2(63,35));
-    uint mask=(wordAt(base+cell.x/4)>>((cell.x%4)*8))&(wordAt(base+16+cell.y/4)>>((cell.y%4)*8))&255;
+    uint mask=p3NByte(base-216u+cell.x/4u,cell.x&3u)&p3NByte(base-200u+cell.y/4u,cell.y&3u);
+    #endif
 
     Target label=(Target)0;float2 saved=0.;bool nearTarget=false;
     [loop]while(mask) {
@@ -232,18 +278,27 @@ float4 renderPins(float2 px,float2 origin,float2 limit,float2 units,float scale,
         uint pos=base+25+7*idx;
         mark=origin+asfloat(uint2(wordAt(pos+1),wordAt(pos+2)));
         lab=origin+asfloat(uint2(wordAt(pos+3),wordAt(pos+4)));
+        #if MAP_MODE
+        precise float2 q=(px-mark)/inkRatio;
+        lab+=clamp(lab-mark,-captionGap,captionGap)*max(0.,inkRatio-1.);
+        precise float2 r=(px-lab)/inkRatio;
+        if(any(abs(q)>reach)&&any(abs(r)>captionSpan))continue;
+        #else
         if(any(abs(px-mark)>reach)&&any(abs(px-lab)>float2(.5*ADAPTIVE_MAX_WIDTH+7.,15.)))continue;
+        #endif
         bits=wordAt(pos);
-        d=asfloat(uint2(wordAt(pos+5),wordAt(pos+6)));
         Target t=(Target)0;
         t.id=bits&255;
         if(t.id==0 || t.id>=173 || skipID(t.id))continue;
         t.approximate=(bits&256)!=0;t.arrived=(bits&512)!=0;
         bool pin=(bits&PIN_BIT)!=0;
         // Give the 2.1.0 marker priority at a close caption boundary.
-        precise float2 q=px-mark;
-        precise float2 r=px-lab;
+        #if !MAP_MODE
+        precise float2 q=ART_LOCAL(px-mark);
+        precise float2 r=ART_LOCAL(px-lab);
+        #endif
         [branch]if(all(abs(q)<=reach)){
+            d=asfloat(uint2(wordAt(pos+5),wordAt(pos+6)));
             float4 ink=paintEdge(scene,1000.,q,d,pin,t,scale);
             if(ink.a>0.){layer=ink;mask=0u;}
         }

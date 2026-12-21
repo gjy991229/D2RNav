@@ -175,6 +175,8 @@ lookup[164]=uint4(0x787804u,0x787806u,0x282824u,0x282818u);
 lookup[165]=uint4(0x282814u,0x282810u,0x28280cu,0x46320au);
 lookup[166]=uint4(0x3c3c0cu,0x3c3c0eu,0x3c3c10u,0x0u);
 lookup[167]=uint4(0x22321u,0x76504400u,0xcba90008u,0xcba00u);
+}
+void loadWarps(){
 lookup[168]=uint4(0x0u,0x1e11u,0x1425u,0x1411u);
 lookup[169]=uint4(0x1e16u,0x3547u,0x6742u,0x3033u);
 lookup[170]=uint4(0x2133u,0x212eu,0x5d10u,0x614u);
@@ -248,7 +250,8 @@ lookup[237]=uint4(0x0u,0x0u,0x0u,0x0u);
 }
 // Four directed doorway bits, random stream per room and an independent level stream.
 static uint2 rng;
-static uint nroom,baseDef;
+static uint nroom;
+static int2 lowRoom,highRoom;
 int2 cell(uint i){return asint(WORK_AT(i).xy);}
 uint maskFor(uint d){return (0x4281u>>(4*d))&15;}
 int2 stepDir(uint d){return d==0?int2(-1,0):d==1?int2(0,-1):d==2?int2(1,0):int2(0,1);}
@@ -259,25 +262,46 @@ void joinRooms(uint a,uint b,uint d){
 uint roomRoll(uint j){
  uint2 v=WORK_AT(j).zw;uint t=roll(v);WORK_AT(j).zw=v;return t;
 }
+// Room growth precedes the shuffle and bridge passes that reuse rows
+// 128..191. Index each axis by coordinate and each room by one of 60
+// bits. A connected set of <=60 unit steps (plus a neighbour probe)
+// cannot alias another coordinate 64 units away.
+uint2 columnRooms(int x){return WORK_AT(128+(x&63)).xy;}
+uint2 rowRooms(int y){return WORK_AT(128+(y&63)).zw;}
+void indexRoom(int2 p,uint id){
+ uint bit=1u<<(id&31u);
+ uint2 flag=id<32u?uint2(bit,0):uint2(0,bit);
+ WORK_AT(128+(p.x&63)).xy|=flag;
+ WORK_AT(128+(p.y&63)).zw|=flag;
+}
 bool occupied(int2 p){
- LOOP for(uint j=0;j<nroom;j+=stepOnce)if(all(cell(j)==p))return true;
- return false;
+ return any(columnRooms(p.x)&rowRooms(p.y));
 }
 bool grow(uint from,uint dir,bool merge){
  uint2 next=newRoom(rng);int2 at=cell(from)+stepDir(dir);
  if(occupied(at)||nroom>=60)return false;
+ // Only a successful insertion can change the bounds. Reuse at here
+ // instead of reading the last room on every failed attempt.
+ lowRoom=min(lowRoom,at);highRoom=max(highRoom,at);
  WORK_AT(nroom)=uint4(asuint(at),next);
  WORK_AT(64+nroom)=0;
  joinRooms(from,nroom,dir);
  if(merge){
-  LOOP for(int k=int(nroom)-1;k>=0;k-=int(stepOnce)){
-   if(k==int(from)||WORK_AT(64+k).y!=0)continue;
+  uint2 adjacent=((columnRooms(at.x-1)|columnRooms(at.x+1))&rowRooms(at.y))|
+                 ((rowRooms(at.y-1)|rowRooms(at.y+1))&columnRooms(at.x));
+  // The parent was linked above and must never take a merge draw.
+  adjacent[from>>5]&=~(1u<<(from&31u));
+  // Keep the original descending room order and each room's RNG stream.
+  LOOP while(any(adjacent)){
+   uint k=adjacent.y?32u+firstbithigh(adjacent.y):firstbithigh(adjacent.x);
+   adjacent[k>>5]^=1u<<(k&31u);
+   if(WORK_AT(64+k).y!=0)continue;
    int2 v=cell(k)-at;
-   if(abs(v.x)+abs(v.y)!=1)continue;
    uint draw=roomRoll(k);
    if(draw%1000<(area==92?800:500))joinRooms(nroom,k,v.x<0?0:v.y<0?1:v.x>0?2:3);
   }
  }
+ indexRoom(at,nroom);
  nroom++;return true;
 }
 // The common maze builder runs after the act-specific layout is known.
@@ -355,7 +379,6 @@ void recoverFirst(){
  }
 }
 void identify(){
- recoverFirst();
  if(!area)return;
  uint maze=mazeInfo(area);
  if(maze){mazeRequest=maze;return;}

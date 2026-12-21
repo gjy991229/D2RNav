@@ -14,7 +14,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2]))
 from scripts.wayfinder.core import build as core
 from scripts.wayfinder.core.shad import replace_permutation
-from tools.pixel.compute import lighting
+from tools.bin_full.compute import lighting
+
+SHARED = Path(lighting.__file__).resolve().parent
 
 NATIVE = {
     "bin": "af43467c729c6e0bb7910c9fe5c8c3df204b75c999da63f1e9c69b270a64d23c",
@@ -75,9 +77,8 @@ def bin_tables(source):
 
 def navigation(language="zhCN"):
     """Use the tracked Wayfinder tables, map code and configured target IDs."""
-    nav = HERE / "nav"
-    runtime = HERE / "runtime"
-    roots = (nav, runtime, runtime / "seed", runtime / "map", core.SOURCE,
+    nav = SHARED / "nav"
+    roots = (HERE / "nav", nav, core.SOURCE,
              core.SOURCE / "seed", core.SOURCE / "map", core.SOURCE.parent)
 
     def expand(text):
@@ -163,6 +164,8 @@ def stage_ir(stage, native, sdk, work, *, nav_only=False, template=False, langua
             args.append("-DNAV_ONLY")
         if template:
             args.append("-DNAV_LAYOUT_TEMPLATE")
+    # Local camera and cow logic take precedence over shared monster helpers.
+    args.extend(["-I", SHARED, "-I", SHARED / "monster"])
     raw = work / "raw.dxil"
     subprocess.run([*args, "-Fo", raw, source], cwd=work, check=True)
 

@@ -1,317 +1,75 @@
 {
   "checks": {
-    "Crown": {
-      "exe": "438027ec5a8fed49a5b18467f4da1583c5d5b1c9b698c32e7a2eafcd99b1a76f",
-      "files": 175,
-      "local": "438027ec5a8fed49a5b18467f4da1583c5d5b1c9b698c32e7a2eafcd99b1a76f",
-      "playerFiles": 0,
-      "profile": {
-        "affixMask": 63,
-        "affixes": false,
-        "auraMask": 7,
-        "auras": false,
-        "bossNames": true,
-        "bosses": true,
-        "classColors": false,
-        "crowns": true,
-        "dangerNames": true,
-        "dots": true,
-        "eliteDots": false,
-        "family": false,
-        "immuneMask": 63,
-        "immunities": false,
-        "markerTint": false,
-        "mode": "Map",
-        "monsters": true,
-        "names": true
-      }
-    },
-    "D2RNav-3.1.0-enUS-Feet.zip": {
-      "exe": "e4ed6d0f0b6e3e455033e38b61a898d19120748e7f4315c7c897b957f892b3e5",
-      "files": 180,
-      "local": "e4ed6d0f0b6e3e455033e38b61a898d19120748e7f4315c7c897b957f892b3e5",
-      "playerFiles": 0,
-      "profile": {
-        "language": "enUS",
-        "mode": "Feet"
-      }
-    },
     "D2RNav-3.1.0-enUS-Full.zip": {
-      "exe": "b1480845da19778818c21e2cba7ada83d31bd6a5b7ba1aac6f6b34c805e43bf9",
-      "files": 180,
-      "local": "b1480845da19778818c21e2cba7ada83d31bd6a5b7ba1aac6f6b34c805e43bf9",
-      "playerFiles": 0,
+      "exe": "3dd1f7807bddd66df898b27fe6588515c29604d7dfeb6427d759991c391475fe",
+      "local": "3dd1f7807bddd66df898b27fe6588515c29604d7dfeb6427d759991c391475fe",
       "profile": {
         "language": "enUS",
         "mode": "Full"
       }
     },
-    "D2RNav-3.1.0-enUS-Head.zip": {
-      "exe": "3c2358f8d637269913703687eb1d1b2044068a66ffb40a5366b115aa61113654",
-      "files": 180,
-      "local": "3c2358f8d637269913703687eb1d1b2044068a66ffb40a5366b115aa61113654",
-      "playerFiles": 0,
-      "profile": {
-        "language": "enUS",
-        "mode": "Head"
-      }
-    },
     "D2RNav-3.1.0-enUS-Map.zip": {
-      "exe": "c9d89318323aaea6554f7e347ccb88d5a5901922d4dd2f3b2a8c4a1c3848a9e9",
-      "files": 175,
-      "local": "c9d89318323aaea6554f7e347ccb88d5a5901922d4dd2f3b2a8c4a1c3848a9e9",
-      "playerFiles": 0,
+      "exe": "7989af1a19cd4eea8fc214016c349354b712351d1363b51cfdedbec3d34995d8",
+      "local": "7989af1a19cd4eea8fc214016c349354b712351d1363b51cfdedbec3d34995d8",
       "profile": {
         "language": "enUS",
         "mode": "Map"
       }
     },
-    "D2RNav-3.1.0-koKR-Feet.zip": {
-      "exe": "263ec548560c4a8421066bf7dda29abbcdcde5ffa996df9e1807493936d55a24",
-      "files": 180,
-      "local": "263ec548560c4a8421066bf7dda29abbcdcde5ffa996df9e1807493936d55a24",
-      "playerFiles": 0,
-      "profile": {
-        "language": "koKR",
-        "mode": "Feet"
-      }
-    },
-    "D2RNav-3.1.0-koKR-Full.zip": {
-      "exe": "7060d588ad3064a3e3b4490b41fde0909c6c1c9aec95b7f6d5d76a7f62126a7c",
-      "files": 180,
-      "local": "7060d588ad3064a3e3b4490b41fde0909c6c1c9aec95b7f6d5d76a7f62126a7c",
-      "playerFiles": 0,
-      "profile": {
-        "language": "koKR",
-        "mode": "Full"
-      }
-    },
     "D2RNav-3.1.0-koKR-Head.zip": {
-      "exe": "eb7bcfd1e44eb892134df8d99d94159feddb6970be466548b025feb18339fde5",
-      "files": 180,
-      "local": "eb7bcfd1e44eb892134df8d99d94159feddb6970be466548b025feb18339fde5",
-      "playerFiles": 0,
+      "exe": "1adc09b645aacb79ddcd9d619724bef1ac90f9b9e340d44ee2e1af761fe2a8cb",
+      "local": "1adc09b645aacb79ddcd9d619724bef1ac90f9b9e340d44ee2e1af761fe2a8cb",
       "profile": {
         "language": "koKR",
         "mode": "Head"
       }
     },
     "D2RNav-3.1.0-koKR-Map.zip": {
-      "exe": "5c2e7a3db54d62200c422dfed557c7639028b167ad4b3a53bc37594974437e9f",
-      "files": 175,
-      "local": "5c2e7a3db54d62200c422dfed557c7639028b167ad4b3a53bc37594974437e9f",
-      "playerFiles": 0,
+      "exe": "6f547ee2ec6cf3e107453995b6ddc801586809aaa3adcf8e65b2cd1983dfc2a6",
+      "local": "6f547ee2ec6cf3e107453995b6ddc801586809aaa3adcf8e65b2cd1983dfc2a6",
       "profile": {
         "language": "koKR",
         "mode": "Map"
       }
     },
     "D2RNav-3.1.0-zhCN-Feet.zip": {
-      "exe": "ba54ed4bfce1ae4ac86301d7214a4b01db08f591ab83d327b9849c3d46461392",
-      "files": 180,
-      "local": "ba54ed4bfce1ae4ac86301d7214a4b01db08f591ab83d327b9849c3d46461392",
-      "playerFiles": 0,
+      "exe": "217278caf1a77a143871274bbd94b579e2f637014823d81b6fd7753c47c50c44",
+      "local": "217278caf1a77a143871274bbd94b579e2f637014823d81b6fd7753c47c50c44",
       "profile": {
         "language": "zhCN",
         "mode": "Feet"
       }
     },
-    "D2RNav-3.1.0-zhCN-Full.zip": {
-      "exe": "cf9056776d6e2d167705a4612e6a2975082d154ff12857ea5047ed68f45e3c8b",
-      "files": 180,
-      "local": "cf9056776d6e2d167705a4612e6a2975082d154ff12857ea5047ed68f45e3c8b",
-      "playerFiles": 0,
-      "profile": {
-        "language": "zhCN",
-        "mode": "Full"
-      }
-    },
-    "D2RNav-3.1.0-zhCN-Head.zip": {
-      "exe": "9865ea1493b7f5740ab74423e4b13496a86b45eb49a86f5530c297bcbd122bb5",
-      "files": 180,
-      "local": "9865ea1493b7f5740ab74423e4b13496a86b45eb49a86f5530c297bcbd122bb5",
-      "playerFiles": 0,
-      "profile": {
-        "language": "zhCN",
-        "mode": "Head"
-      }
-    },
     "D2RNav-3.1.0-zhCN-Map.zip": {
-      "exe": "b5424c8b176755790c35b8abf872260789f945721fd64d157f69a6fa7cf4dded",
-      "files": 175,
-      "local": "b5424c8b176755790c35b8abf872260789f945721fd64d157f69a6fa7cf4dded",
-      "playerFiles": 0,
+      "exe": "51581b91425dffd4a1e307308456da38023243dee332c364dc1bb5509e1d9b29",
+      "local": "51581b91425dffd4a1e307308456da38023243dee332c364dc1bb5509e1d9b29",
       "profile": {
         "language": "zhCN",
         "mode": "Map"
       }
     },
     "Full": {
-      "exe": "cf9056776d6e2d167705a4612e6a2975082d154ff12857ea5047ed68f45e3c8b",
-      "files": 180,
-      "local": "cf9056776d6e2d167705a4612e6a2975082d154ff12857ea5047ed68f45e3c8b",
-      "playerFiles": 0,
+      "exe": "d56b7bb2af417ccefac2d5a58691889b3cefe1b8740ad9a7480cf1a7b0096122",
+      "local": "d56b7bb2af417ccefac2d5a58691889b3cefe1b8740ad9a7480cf1a7b0096122",
       "profile": {}
     },
-    "Pulse": {
-      "exe": "7adafbdf60e774c3c09658ef19f9e7dee66269c2728bc6e2bf8771d637d53ddb",
-      "files": 175,
-      "local": "7adafbdf60e774c3c09658ef19f9e7dee66269c2728bc6e2bf8771d637d53ddb",
-      "playerFiles": 0,
-      "profile": {
-        "affixMask": 63,
-        "affixes": true,
-        "auraMask": 7,
-        "auras": true,
-        "bossNames": true,
-        "bosses": true,
-        "classColors": false,
-        "crowns": true,
-        "dangerNames": true,
-        "dots": true,
-        "eliteDots": false,
-        "family": true,
-        "immuneMask": 63,
-        "immunities": true,
-        "markerTint": false,
-        "mode": "Map",
-        "monsters": true,
-        "names": true
-      }
-    },
     "custom-Feet": {
-      "exe": "28939ffe41d1a32c190969c911a36e9e96713ac566cd8a10825e6bcca4fd9b1e",
-      "files": 180,
-      "local": "28939ffe41d1a32c190969c911a36e9e96713ac566cd8a10825e6bcca4fd9b1e",
-      "playerFiles": 0,
+      "exe": "b9fb52df008591d648d7db71c49b1873e15dd046d50f9f5f863fb157276d16da",
+      "local": "b9fb52df008591d648d7db71c49b1873e15dd046d50f9f5f863fb157276d16da",
       "profile": {
-        "affixMask": 14,
-        "affixes": true,
-        "auraMask": 0,
-        "auras": true,
-        "bottom": 313,
-        "colGap": 66,
-        "crownSize": 68,
-        "crowns": false,
-        "diagnostics": false,
-        "dotSize": 119,
-        "dots": true,
-        "eliteDots": false,
-        "fontSize": 18,
-        "hidden": [
-          19,
-          57,
-          13
-        ],
-        "immuneMask": 53,
-        "immunities": false,
-        "labelsByLocale": {
-          "compact": {
-            "81": "Upper"
-          }
-        },
-        "language": "enUS",
-        "mapScale": 115,
-        "markerScale": 105,
-        "markerTint": false,
-        "mode": "Feet",
-        "monsterAlpha": 27,
-        "monsterPlate": 64,
-        "navAlpha": 10,
-        "offsetX": 220,
-        "offsetY": 114,
-        "panelScale": 95,
-        "plateAlpha": 95,
-        "rangeX": 17,
-        "rangeY": 68,
-        "renames": {
-          "81": "Upper City"
-        },
-        "rowGap": 26,
-        "targetColors": {
-          "81": "#21ae9d"
-        }
-      }
-    },
-    "custom-Full": {
-      "exe": "ab01d0b23f0cfb45335d946abba46e6bf4333c8d1bf64c9b16370a57a98863f1",
-      "files": 180,
-      "local": "ab01d0b23f0cfb45335d946abba46e6bf4333c8d1bf64c9b16370a57a98863f1",
-      "playerFiles": 0,
-      "profile": {
-        "affixMask": 53,
         "affixes": false,
-        "auraMask": 1,
-        "auras": true,
-        "bottom": 52,
-        "colGap": 23,
-        "crownSize": 113,
+        "bottom": 243,
+        "colGap": 41,
+        "crownSize": 67,
         "crowns": true,
-        "diagnostics": false,
-        "dotSize": 76,
+        "dotSize": 99,
         "dots": true,
-        "eliteDots": false,
-        "fontSize": 19,
+        "fontSize": 20,
         "hidden": [
-          61,
-          58,
-          24
+          69,
+          1,
+          41
         ],
-        "immuneMask": 60,
-        "immunities": false,
-        "labelsByLocale": {
-          "compact": {
-            "81": "Upper"
-          }
-        },
-        "language": "zhCN",
-        "mapScale": 102,
-        "markerScale": 68,
-        "markerTint": true,
-        "mode": "Full",
-        "monsterAlpha": 55,
-        "monsterPlate": 16,
-        "navAlpha": 39,
-        "offsetX": 300,
-        "offsetY": 311,
-        "panelScale": 146,
-        "plateAlpha": 63,
-        "rangeX": 91,
-        "rangeY": 97,
-        "renames": {
-          "81": "Upper City"
-        },
-        "rowGap": 26,
-        "targetColors": {
-          "81": "#025bc8"
-        }
-      }
-    },
-    "custom-Head": {
-      "exe": "3fb1778c41490d80ad94940c175215bc80b9a13580f35d2ce6e36aee5ad44710",
-      "files": 180,
-      "local": "3fb1778c41490d80ad94940c175215bc80b9a13580f35d2ce6e36aee5ad44710",
-      "playerFiles": 0,
-      "profile": {
-        "affixMask": 56,
-        "affixes": true,
-        "auraMask": 4,
-        "auras": false,
-        "bottom": 306,
-        "colGap": 61,
-        "crownSize": 120,
-        "crowns": true,
-        "diagnostics": false,
-        "dotSize": 122,
-        "dots": true,
-        "eliteDots": false,
-        "fontSize": 16,
-        "hidden": [
-          40,
-          68,
-          61
-        ],
-        "immuneMask": 49,
         "immunities": true,
         "labelsByLocale": {
           "compact": {
@@ -319,53 +77,137 @@
           }
         },
         "language": "koKR",
-        "mapScale": 91,
-        "markerScale": 100,
-        "markerTint": false,
-        "mode": "Head",
-        "monsterAlpha": 45,
-        "monsterPlate": 37,
-        "navAlpha": 71,
-        "offsetX": 357,
-        "offsetY": 314,
-        "panelScale": 133,
-        "plateAlpha": 29,
-        "rangeX": 98,
-        "rangeY": 45,
+        "mapScale": 64,
+        "markerScale": 116,
+        "markerTint": true,
+        "mode": "Feet",
+        "monsterAlpha": 25,
+        "monsterPlate": 47,
+        "navAlpha": 69,
+        "offsetX": -381,
+        "offsetY": 204,
+        "panelScale": 101,
+        "plateAlpha": 97,
+        "rangeX": 80,
+        "rangeY": 21,
         "renames": {
           "81": "Upper City"
         },
-        "rowGap": 36,
+        "rowGap": 34,
         "targetColors": {
-          "81": "#720326"
+          "81": "#1a24b5"
+        }
+      }
+    },
+    "custom-Full": {
+      "exe": "54ceea7b9bd095e4df9105b87cc046e06ef8ec9c8768575b95999e72367ddf30",
+      "local": "54ceea7b9bd095e4df9105b87cc046e06ef8ec9c8768575b95999e72367ddf30",
+      "profile": {
+        "affixes": true,
+        "bottom": 407,
+        "colGap": 57,
+        "crownSize": 92,
+        "crowns": false,
+        "dotSize": 85,
+        "dots": false,
+        "fontSize": 21,
+        "hidden": [
+          29,
+          48,
+          40
+        ],
+        "immunities": true,
+        "labelsByLocale": {
+          "compact": {
+            "81": "Upper"
+          }
+        },
+        "language": "koKR",
+        "mapScale": 74,
+        "markerScale": 52,
+        "markerTint": true,
+        "mode": "Full",
+        "monsterAlpha": 26,
+        "monsterPlate": 90,
+        "navAlpha": 25,
+        "offsetX": 129,
+        "offsetY": -197,
+        "panelScale": 82,
+        "plateAlpha": 59,
+        "rangeX": 12,
+        "rangeY": 85,
+        "renames": {
+          "81": "Upper City"
+        },
+        "rowGap": 0,
+        "targetColors": {
+          "81": "#48da47"
+        }
+      }
+    },
+    "custom-Head": {
+      "exe": "de070783280ca54b1ce3e1db5e5f90700ef1d073d2b6196a5168ff8aaa274c9b",
+      "local": "de070783280ca54b1ce3e1db5e5f90700ef1d073d2b6196a5168ff8aaa274c9b",
+      "profile": {
+        "affixes": true,
+        "bottom": 193,
+        "colGap": 50,
+        "crownSize": 109,
+        "crowns": false,
+        "dotSize": 51,
+        "dots": false,
+        "fontSize": 16,
+        "hidden": [
+          18,
+          7,
+          79
+        ],
+        "immunities": true,
+        "labelsByLocale": {
+          "compact": {
+            "81": "Upper"
+          }
+        },
+        "language": "koKR",
+        "mapScale": 99,
+        "markerScale": 60,
+        "markerTint": true,
+        "mode": "Head",
+        "monsterAlpha": 34,
+        "monsterPlate": 37,
+        "navAlpha": 93,
+        "offsetX": 66,
+        "offsetY": -110,
+        "panelScale": 52,
+        "plateAlpha": 90,
+        "rangeX": 76,
+        "rangeY": 83,
+        "renames": {
+          "81": "Upper City"
+        },
+        "rowGap": 13,
+        "targetColors": {
+          "81": "#031df8"
         }
       }
     },
     "custom-Map": {
-      "exe": "752d54c44e379ee849b5d98568682f94ca602dff95f55bbae9f03f7e24ebebbd",
-      "files": 175,
-      "local": "752d54c44e379ee849b5d98568682f94ca602dff95f55bbae9f03f7e24ebebbd",
-      "playerFiles": 0,
+      "exe": "0fdf50b8f3cb16327c2cd5128c718d2ec770325932b6ff5122fb45d793c7f12e",
+      "local": "0fdf50b8f3cb16327c2cd5128c718d2ec770325932b6ff5122fb45d793c7f12e",
       "profile": {
-        "affixMask": 49,
         "affixes": false,
-        "auraMask": 6,
-        "auras": false,
-        "bottom": 330,
-        "colGap": 56,
-        "crownSize": 116,
+        "bottom": 279,
+        "colGap": 1,
+        "crownSize": 55,
         "crowns": false,
-        "diagnostics": true,
-        "dotSize": 90,
-        "dots": true,
-        "eliteDots": true,
-        "fontSize": 21,
+        "dotSize": 115,
+        "dots": false,
+        "fontSize": 19,
         "hidden": [
-          78,
-          74,
-          10
+          26,
+          53,
+          2
         ],
-        "immuneMask": 56,
         "immunities": true,
         "labelsByLocale": {
           "compact": {
@@ -373,106 +215,38 @@
           }
         },
         "language": "enUS",
-        "mapScale": 109,
-        "markerScale": 70,
+        "mapScale": 53,
+        "markerScale": 86,
         "markerTint": false,
         "mode": "Map",
-        "monsterAlpha": 64,
-        "monsterPlate": 11,
-        "navAlpha": 26,
-        "offsetX": -338,
-        "offsetY": 250,
-        "panelScale": 142,
-        "plateAlpha": 13,
-        "rangeX": 72,
-        "rangeY": 69,
+        "monsterAlpha": 55,
+        "monsterPlate": 28,
+        "navAlpha": 6,
+        "offsetX": -328,
+        "offsetY": 327,
+        "panelScale": 146,
+        "plateAlpha": 97,
+        "rangeX": 100,
+        "rangeY": 95,
         "renames": {
           "81": "Upper City"
         },
-        "rowGap": 16,
+        "rowGap": 6,
         "targetColors": {
-          "81": "#798389"
+          "81": "#5a0065"
         }
       }
     },
-    "custom-navigation": {
-      "exe": "d507ef6227f41ef26107bf0cbd2f02dbdb94a9d091bbe1f62c90b1b409f46414",
-      "files": 135,
-      "local": "d507ef6227f41ef26107bf0cbd2f02dbdb94a9d091bbe1f62c90b1b409f46414",
-      "playerFiles": 0,
-      "profile": {
-        "bottom": 168,
-        "diagnostics": false,
-        "monsters": false,
-        "rangeX": 72,
-        "rangeY": 95
-      }
-    },
-    "filtered": {
-      "exe": "57fa35e20455c645261b4263f96f38e6fefa999d024d437221956bea24bcb30d",
-      "files": 180,
-      "local": "57fa35e20455c645261b4263f96f38e6fefa999d024d437221956bea24bcb30d",
-      "playerFiles": 0,
-      "profile": {
-        "affixMask": 17,
-        "auraMask": 2,
-        "dangerNames": false,
-        "eliteDots": true,
-        "immuneMask": 21
-      }
-    },
     "legacy-map": {
-      "exe": "b5424c8b176755790c35b8abf872260789f945721fd64d157f69a6fa7cf4dded",
-      "files": 175,
-      "local": "b5424c8b176755790c35b8abf872260789f945721fd64d157f69a6fa7cf4dded",
-      "playerFiles": 0,
+      "exe": "51581b91425dffd4a1e307308456da38023243dee332c364dc1bb5509e1d9b29",
+      "local": "51581b91425dffd4a1e307308456da38023243dee332c364dc1bb5509e1d9b29",
       "profile": {
         "followMap": false,
         "hiddenPosition": "left",
         "mode": "Map"
       }
-    },
-    "no-monsters-Feet": {
-      "exe": "34859e9409d1d4e1623d5f91a1adaaf98f290547266f52ebf3c4d13f21fb6677",
-      "files": 137,
-      "local": "34859e9409d1d4e1623d5f91a1adaaf98f290547266f52ebf3c4d13f21fb6677",
-      "playerFiles": 0,
-      "profile": {
-        "mode": "Feet",
-        "monsters": false
-      }
-    },
-    "no-monsters-Full": {
-      "exe": "aada9069eaf89fd0ee7132dec17578d497b9e2cce2dbf0e371d6c8f639429c96",
-      "files": 137,
-      "local": "aada9069eaf89fd0ee7132dec17578d497b9e2cce2dbf0e371d6c8f639429c96",
-      "playerFiles": 0,
-      "profile": {
-        "mode": "Full",
-        "monsters": false
-      }
-    },
-    "no-monsters-Head": {
-      "exe": "b7f84f37d99ca2d167d7fb207ef6d607c394494a644604341f435e777b01f6ef",
-      "files": 137,
-      "local": "b7f84f37d99ca2d167d7fb207ef6d607c394494a644604341f435e777b01f6ef",
-      "playerFiles": 0,
-      "profile": {
-        "mode": "Head",
-        "monsters": false
-      }
-    },
-    "no-monsters-Map": {
-      "exe": "28804f930129540b53373024e307115e522a55aba1394fa36663b7080c464b30",
-      "files": 132,
-      "local": "28804f930129540b53373024e307115e522a55aba1394fa36663b7080c464b30",
-      "playerFiles": 0,
-      "profile": {
-        "mode": "Map",
-        "monsters": false
-      }
     }
   },
-  "exe": "baf038770d9de6048bedabfd2f979efb382f8a548a3c28b097c414738349990e",
-  "seed": 95039
+  "exe": "b1b173a7ce6eeddcab6fa28a63e81b68f5f576958a6293de5d377385852d23da",
+  "seed": 2440574062
 }

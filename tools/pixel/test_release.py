@@ -1,8 +1,11 @@
 """Offline invariants. No installed game, editor or GPU required."""
 
 import json
+from pathlib import Path
 import struct
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
 from tools.pixel import profiles, release
@@ -13,6 +16,21 @@ def unpack(bitmap):
 
 
 class PixelRelease(unittest.TestCase):
+    def test_promote(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, target = root / "build.zip", root / "packages" / "mod.zip"
+            source.write_bytes(b"previous")
+            release.promote(source, target)
+            source.write_bytes(b"new")
+            with patch.object(release.shutil, "copyfile", side_effect=OSError):
+                with self.assertRaises(OSError):
+                    release.promote(source, target)
+            self.assertEqual(target.read_bytes(), b"previous")
+            self.assertEqual(list(target.parent.iterdir()), [target])
+            release.promote(source, target)
+            self.assertEqual(target.read_bytes(), b"new")
+
     def test_profiles(self):
         programs = set()
         for lang in profiles.LANGUAGES:

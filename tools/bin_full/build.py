@@ -11,6 +11,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tools.bin_full import resources
+from scripts.wayfinder.mod_metadata import MODINFO_BYTES
 
 BASE = resources.ASSETS / "baseline.zip"
 FINAL = "D2RNavFinal"
@@ -40,7 +41,7 @@ def payload(base, shaders):
         data[resources.SHADERS + name] = (shaders / name).read_bytes()
     data["modinfo.json"] = json.dumps({"name": FINAL, "savepath": "../"}).encode()
     expected = resources.read_json("manifest.json")
-    if len(data) != 180 or data.keys() != expected.keys():
+    if data.keys() != expected.keys():
         raise ValueError("Unexpected Full package contents")
     for key, raw in data.items():
         if sha256(raw).hexdigest() != expected[key]:
@@ -49,7 +50,7 @@ def payload(base, shaders):
 
 
 def archive(data, out, name):
-    files = data if name == FINAL else {**data, "modinfo.json": b'{"name":"D2RNav"}'}
+    files = data if name == FINAL else {**data, "modinfo.json": MODINFO_BYTES}
     target = out / f"{name}-95039-zhCN-Full.zip"
     prefix = f"{name}/{name}.mpq/"
     with TemporaryDirectory(dir=out) as temp:

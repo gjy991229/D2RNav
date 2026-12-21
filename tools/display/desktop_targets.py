@@ -11,6 +11,7 @@ from desktop_common import LANGUAGES, language_keys, switch_language, base_names
 import styles
 import translations
 import typeface
+from tools.display import advanced
 
 
 SAMPLES = (81, 167, 166, 92, 94)
@@ -57,7 +58,7 @@ class TargetDraft:
         self.style = deepcopy(style)
         self.keys = {int(k): " / ".join(v) for k, v in translations.keys().items()}
         self.search_text = {
-            i: " ".join((f"{i:03}", KINDS[styles.category(i)], self.keys.get(i, ""),
+            i: " ".join((f"{i:03}", KINDS[self.category(i)], self.keys.get(i, ""),
                          styles.NAMES[i], *(table[i] for table in styles.LOCALIZED.values()))).casefold()
             for i in IDS
         }
@@ -70,8 +71,14 @@ class TargetDraft:
     def name(self, i):
         return self.style["labels"].get(str(i), base_names(self.style)[i])
 
+    def category(self, i):
+        if self.style["mode"] not in ("Full", "Map", "Head", "Feet"):
+            return styles.category(i)
+        return {"namedBosses": "boss", "waypoints": "waypoint", "questTargets": "quest",
+                "ordinaryTargets": "normal"}[advanced.category(i)]
+
     def color(self, i):
-        return self.style["colors"].get(str(i), self.style[styles.category(i)])
+        return self.style["colors"].get(str(i), self.style[self.category(i)])
 
     def changed(self, i):
         return (str(i) in self.style["labels"] or str(i) in self.style["colors"]
@@ -488,7 +495,7 @@ class TargetWindow(tk.Toplevel):
         translation = "—" if not info else info.warning or info.text
         hidden = i in m.style["hidden"]
         return dict(image=self.ticks[int(hidden)], tags=("hidden" if hidden else "changed" if m.changed(i) else "",),
-                    values=(f"{i:03}", base_names(m.style)[i], KINDS[styles.category(i)],
+                    values=(f"{i:03}", base_names(m.style)[i], KINDS[self.model.category(i)],
                             m.keys.get(i, "手动设置"), translation[:60], m.name(i)))
 
     def refresh(self, top=False, message=""):
@@ -533,7 +540,7 @@ class TargetWindow(tk.Toplevel):
         self.selection = i
         self.filling = True
         try:
-            self.category.configure(text=f"{i:03}  /  {KINDS[styles.category(i)]}")
+            self.category.configure(text=f"{i:03}  /  {KINDS[self.model.category(i)]}")
             title = base_names(m.style)[i]
             self.heading.configure(text=title)
             self.key.configure(text=m.keys.get(i, "手动设置"))

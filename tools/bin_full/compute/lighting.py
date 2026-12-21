@@ -30,28 +30,53 @@ def nav_ranges(text):
     return text.replace("5.196250e+02", "3.226250e+02")
 
 
-def native_body(clean, *, nav_only=False):
-    """Keep original light tests and tile math. Replace batched lookahead with
-    the identical single-item classification so z=0 never enters a barrier.
-    The old 32-lane quickMask cannot be shared inside a divergent 128-lane group.
+def native_body(clean, mask, *, nav_only=False):
+    """Replace the old divergent mask builder with the shared prepass.
+    Each 32-bit mask covers consecutive verified exclusions. Beyond entry
+    1023 the original scalar tests still process every light.
     """
     native = clean[
         clean.index("define internal void @engineLighting()") : clean.index("define void @main()")
     ]
-    for loop, reg, head, then in [(3, 816, 817, 5), (5, 1209, 1210, 10)]:
+    for bank, (loop, reg, dest, cursor, end) in enumerate(((3, 816, 5, 1, 983), (5, 1209, 10, 3, 1376))):
         q = f"quick{loop}"
-        native = replace_span(
-            native, f"  %{q}.phase =", f"  %{head} = call ", f"  %{q}.src = add i32 %{reg}, 0\n"
-        )
+        i = f"%dx.v32.r19.{cursor}"
+        load = f"""  %{q}.word = lshr i32 {i}, 5
+  %{q}.ix = and i32 %{q}.word, 31
+  %{q}.addr = add i32 %{q}.ix, {bank * 32}
+  %{q}.ptr = getelementptr [1024 x i32], [1024 x i32] addrspace(3)* {mask}, i32 0, i32 %{q}.addr
+  %{q}.v = load i32, i32 addrspace(3)* %{q}.ptr, align 4
+  %{q}.low = and i32 {i}, 31
+  %{q}.bits = lshr i32 %{q}.v, %{q}.low
+  %{q}.skip = and i32 %{q}.bits, 1
+  %{q}.active = icmp ult i32 {i}, 1024
+  %{q}.high = icmp ne i32 %{q}.skip, 0
+  %{q}.omit = and i1 %{q}.active, %{q}.high
+  br i1 %{q}.omit, label %nav{loop}.skip, label %{q}.scalar
+{q}.scalar:
+  %{q}.src = add i32 %{reg}, 0
+"""
+        advance = f"""  %{q}.not = xor i32 %{q}.bits, -1
+  %{q}.first = call i32 @dx.op.unaryBits.i32(i32 32, i32 %{q}.not)
+  %{q}.span = call i32 @dx.op.binary.i32(i32 40, i32 %{q}.first, i32 32)
+  %nav{loop}.delta = select i1 %{q}.omit, i32 %{q}.span, i32 1
+"""
+        native = replace_span(native, f"  %{q}.phase =", f"  %{reg+1} = call ", load)
         native = replace_span(native, f"\n{q}.mark:", f"\nnav{loop}.skip:", "")
         native = native.replace(f"label %{q}.advance", f"label %nav{loop}.skip")
-        native = native.replace(f"label %{q}.mark", f"label %if{then}.then")
-        native = replace_span(
-            native,
-            f"  %{q}.upper =",
-            f"  %{983 if loop==3 else 1376} = add i32 ",
-            f"  %nav{loop}.delta = add i32 0, 1\n",
-        )
+        native = native.replace(f"label %{q}.mark", f"label %if{dest}.then")
+        native = replace_span(native, f"  %{q}.upper =", f"  %{end} = add i32 ", advance)
+        if not nav_only:
+            # Only radii 2, 3 and exact .625 fractions can match this filter.
+            # Four-row records still pass through the separate quality filter.
+            label = "if5.then" if bank == 0 else "lamp.range"
+            frac = reg + 9
+            key = f"  %g{bank}.redok ="
+            require(native.count(key) == 1 and f"%{frac} = fcmp fast oeq" in native, "BIN filter changed")
+            native = native.replace(key, f"""  %{q}.maybe = or i1 %g{bank}.small, %{frac}
+  br i1 %{q}.maybe, label %{q}.filter, label %{label}
+{q}.filter:
+""" + key)
     require(
         all(
             s not in native
@@ -71,6 +96,12 @@ def native_body(clean, *, nav_only=False):
                                   f"  %{reg} = or i1 false, %g{i}.known\n")
         native = replace_span(native, "  br i1 %1254, label %lamp.range", "\nnav5.skip:",
                               "  br i1 %1254, label %if10.then, label %nav5.skip\n")
+    else:
+        # The checked IR predates the dedicated cow code. Keep the original
+        # ratio tolerances, including the fallback without a specular tag.
+        limit = "float %lamp.rgb.index, 173.0"
+        require(native.count(limit) == 1, "BIN monster colour range changed")
+        native = native.replace(limit, "float %lamp.rgb.index, 174.0")
     return native.replace("() {\n", "() alwaysinline {\n")
 
 
@@ -91,9 +122,10 @@ def link_bin(raw, clean, *, nav_only=False):
         for slot in slots
     }
     require(set(table) == expected, f"Bad resource list: {table}")
+    (mask,) = re.findall(r'^(@"[^"]*\?cells@@[^"]*") = .*global \[1024 x i32\]', raw, re.M)
     native = HANDLE.sub(
         lambda m: m[1] + m[2] + m[3] + table[m[2], m[6]] + m[5] + m[6] + m[7],
-        native_body(clean, nav_only=nav_only)
+        native_body(clean, mask, nav_only=nav_only)
     )
     # Resource handles must match the new shader, not the Clean-only range IDs.
     extra = []
@@ -115,9 +147,12 @@ def link_bin(raw, clean, *, nav_only=False):
             extra.append(row)
     token = "define void @main() {"
     require(raw.count(token) == 1, "entry missing")
-    return raw.replace(
-        token, "\n".join(extra) + "\n" + native + token + "\n  call void @runLightingOnce()"
-    )
+    stub = re.search(r"^define internal fastcc void ([^\n]+nativePass[^\n]+)\(\).*?^\}", raw, re.M | re.S)
+    require(stub, "Missing native pass")
+    call = "call fastcc void " + stub[1] + "()"
+    require(raw.count(call) == 1, "Expected exactly one native pass")
+    raw = raw.replace(stub[0], "").replace(call, "call void @runLightingOnce()")
+    return raw.replace(token, "\n".join(extra) + "\n" + native + token)
 
 
 def inline(ir, sdk):
@@ -149,8 +184,9 @@ def inline(ir, sdk):
         buf, mod, text = P(), P(), P()
         check(method(library, 6, U, P, U, U, P)(library, data, len(data), 65001, ref(buf)))
         keep.append(buf)
-        passes = (ct.c_wchar_p * 2)("-always-inline", "-S")
-        hr = method(opt, 5, U, P, P, U, P, P)(opt, buf, passes, 2, ref(mod), ref(text))
+        # Coalesce repeated addresses and remove dead instructions after linking.
+        passes = (ct.c_wchar_p * 4)("-always-inline", "-early-cse", "-dce", "-S")
+        hr = method(opt, 5, U, P, P, U, P, P)(opt, buf, passes, len(passes), ref(mod), ref(text))
         keep.extend([mod, text])
         check(hr)
         require(text.value, "DXC returned no IR")
@@ -214,22 +250,12 @@ def patch_native(source, table):
         require(text.count(before) == 1, f"Changed 95039 native IR: {before}")
         text = text.replace(before, after)
 
-    # Guard both loops when b2 requests a range outside the T8 view.
-    swap(
-        "entry:",
-        """entry:
-  %p1.valid = icmp ne i32 %safe, 0""",
-    )
-    for load, count, stop, cursor in [
-        (95, 96, 97, "%dx.v32.r15.0"),
-        (429, 430, 431, "%dx.v32.r21.0"),
-    ]:
-        check = f"  %{stop} = icmp uge i32 {cursor}, %{count}"
-        swap(
-            check,
-            f"  %p1.limit{load} = select i1 %p1.valid, i32 %{count}, i32 0\n"
-            + check.replace(f"%{count}", f"%p1.limit{load}"),
-        )
+    # grid.hlsl validates both ranges against the view before any access.
+    # A trimmed four-row list no longer ends at the first three-row record.
+    swap("[ %86, %if0.end ]", "[ %a, %if0.end ]")
+    swap("icmp uge i32 %dx.v32.r15.0, %96", "icmp uge i32 %dx.v32.r15.0, %b")
+    swap("i32 126, i32 %dx.v32.r7.0)", "i32 126, i32 %c)")
+    swap("icmp uge i32 %dx.v32.r21.0, %430", "icmp uge i32 %dx.v32.r21.0, %d")
     text = three_row_radius(text)
     text, changed = re.subn(
         r"call i32 @dx.op.threadId.i32\(i32 93, i32 (\d)\)",
@@ -253,6 +279,9 @@ def patch_native(source, table):
 
 
 def link_grid(ir, native):
+    limit = "fcmp fast oge float 1.730000e+02, %175"
+    require(native.count(limit) == 1, "Grid monster colour range changed")
+    native = native.replace(limit, limit.replace("1.730000", "1.740000"))
     table = resources(ir)
     expected = {
         (str(t), str(slot))
@@ -265,7 +294,7 @@ def link_grid(ir, native):
         r"^(define internal fastcc void [^\n]+lighting[^\n]+\)):? #\d+ \{.*?^\}", ir, re.M | re.S
     )
     require(
-        stub and stub[1].endswith("(i32 %x, i32 %y, i32 %z, float %marker, i32 %safe)"),
+        stub and stub[1].endswith("(i32 %x, i32 %y, i32 %z, float %marker, i32 %a, i32 %b, i32 %c, i32 %d)"),
         "Missing DXIL hook",
     )
     ir = ir[: stub.start()] + stub[1] + " alwaysinline {" + body + "\n}" + ir[stub.end() :]

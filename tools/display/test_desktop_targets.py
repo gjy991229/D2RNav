@@ -26,6 +26,16 @@ class TargetEditorTests(unittest.TestCase):
         path.write_text(json.dumps(entries, ensure_ascii=False), encoding="utf-8-sig")
         return path
 
+    def test_integrated_categories_and_manual_font(self):
+        from navwatch import settings
+        editor = Mock(s=settings(dict(font="malgun", bossNavTint=True)))
+        draft = ui.TargetDraft(Editor.target_style(editor))
+        self.assertEqual(draft.category(94), "normal")
+        self.assertEqual(draft.category(168), "quest")
+        self.assertEqual(draft.color(166), editor.s["bossNavColor"])
+        Editor.accept_targets(editor, draft.style)
+        self.assertEqual(editor.replace.call_args.args[0]["font"], "malgun")
+
     def test_reset_presets_and_language_cycle(self):
         from navwatch import DEFAULT, MODES
         for mode in MODES:

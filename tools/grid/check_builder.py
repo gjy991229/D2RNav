@@ -12,37 +12,81 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from tools.display import navwatch as renderer
-from .release import OUT, ROOT
+from tools.bin_full import resources
+from .release import OUT, ROOT, package_settings
 
 EXE = ROOT / "developer/D2RNavBuilder.exe"
 REPORT = renderer.ASSETS / "validation.json"
+SIGNAL_INPUTS = (resources.EXCEL, "data/hd/missiles/", resources.PARTICLES, "data/hd/overlays/paladin/")
+
+
+def hashes(root):
+    result = {}
+    for path in root.rglob("*"):
+        if path.is_file():
+            with path.open("rb") as stream:
+                h = hashlib.sha256()
+                for block in iter(lambda: stream.read(1 << 20), b""):
+                    h.update(block)
+                result[path.relative_to(root).as_posix()] = h.digest()
+    return result
 
 
 def check_files(folder, settings, reference):
     s = renderer.effective(renderer.settings(settings))
     files = {p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()}
+    planned = renderer.planned_files(settings)
+    assert files == planned, files ^ planned
     players = [p for p in files if p.lower().startswith("data/hd/character/player/")]
     assert not players, players
+    assert renderer.UNITS.isdisjoint(files) and renderer.VS in files
     assert files <= reference.keys(), files - reference.keys()
     assert (folder / renderer.BUILD_FILE).read_bytes() == renderer.BUILD_BYTES
-    assert json.loads((folder / "modinfo.json").read_bytes()) == {"name": "D2RNav"}
+    assert (folder / "modinfo.json").read_bytes() == renderer.MODINFO_BYTES
     assert {renderer.BIN, renderer.GRID, renderer.GA, renderer.UI} <= files
+    assert not any(k.startswith(("data/hd/env/preset/act1/crypt/crypt",
+                                 "data/hd/env/preset/act3/travincal/meph")) and "warp" in k for k in files)
     if s["monsters"]:
         expected = reference.keys()
-        if s["mode"] == "Map":
+        if not s["names"] and not s["auras"]:
+            expected = {p for p in expected if not p.startswith("data/hd/overlays/paladin/")}
+        # An ordinary-only export must still be able to exclude promoted elites.
+        # Check the actual detector inputs independently of the pruning decision.
+        if s["dots"] or s["crowns"]:
+            for key, digest in reference.items():
+                if key.startswith(SIGNAL_INPUTS) and key in expected:
+                    assert key in files, key
+                    assert hashlib.sha256((folder / key).read_bytes()).hexdigest() == digest, key
+        if not any(s[k] for k in ("dots", "crowns", "family", "affixes", "immunities", "auras")):
+            minimal = resources.position_data()
+            for key, value in minimal.items():
+                assert (folder / key).read_bytes() == value, key
+            expected = {p for p in expected if p in minimal or not p.startswith(SIGNAL_INPUTS)}
+        if not (s["navigation"] or s["cowCache"] or s["diagnostics"]):
+            expected = {p for p in expected if not p.startswith((
+                "data/global/tiles/", "data/hd/env/", "data/hd/objects/waypoint_portals/"
+            ))}
+        if s["mode"] == "Map" or not s["navigation"]:
             expected = {p for p in expected if "navwatch_full" not in p
                         and not p.startswith("data/global/ui/layouts/")}
         assert files == expected, files ^ expected
-        assert len(files) == (175 if s["mode"] == "Map" else 180)
     else:
+        expected = {k for k in reference if not k.startswith(SIGNAL_INPUTS)
+                    and k not in (resources.UNIT_SETTINGS, resources.BOUND_OVERLAY)}
+        if not s["navigation"] or s["mode"] == "Map":
+            expected = {p for p in expected if "navwatch_full" not in p
+                        and not p.startswith("data/global/ui/layouts/")}
+        elif not s["diagnostics"]:
+            expected -= renderer.UNITS
+        assert files == expected, files ^ expected
         assert not any((folder / key).exists() for key in (
             "data/hd/missiles", "data/global/excel",
             "data/hd/vfx/particles/missiles/prismradius",
+            resources.UNIT_SETTINGS, resources.BOUND_OVERLAY,
         ))
         for key in (renderer.BIN, renderer.GRID, renderer.GA):
             assert hashlib.sha256((folder / key).read_bytes()).hexdigest() != reference[key], key
-    if s["mode"] == "Map":
-        assert renderer.UNITS <= files
+    if s["mode"] == "Map" or not s["navigation"]:
         assert not (folder / "data/global/ui/layouts").exists()
     if not settings:
         # Compare against the independent BIN Full build, including both HUD
@@ -60,7 +104,12 @@ def verify(seed=None, *, exe=EXE, packages=OUT, out=REPORT):
     seed = secrets.randbits(32) if seed is None else seed
     results["seed"] = seed
     rng = random.Random(seed)
-    reference = json.loads((ROOT / "tools/bin_full/assets/manifest.json").read_bytes())
+    import zipfile
+    from .release import verify_archive
+    reference = {}
+    with zipfile.ZipFile(packages / f"D2RNav-{(ROOT / 'VERSION').read_text().strip()}-zhCN-Full.zip") as z:
+        for key in z.namelist():
+            reference[key.split("/",2)[2]] = hashlib.sha256(z.read(key)).hexdigest()
     entries = json.loads((packages / "manifest.json").read_bytes())["packages"]
     expected_modes = {(m, lang) for m in renderer.MODES for lang in renderer.LANGS}
     if (len(entries) != len(expected_modes)
@@ -74,10 +123,24 @@ def verify(seed=None, *, exe=EXE, packages=OUT, out=REPORT):
             raise ValueError(name)
         if hashlib.sha256((packages / name).read_bytes()).hexdigest() != item["sha256"]:
             raise ValueError("Archive hash mismatch: " + name)
+        verify_archive(packages / name, item["tree"])
         trees[name] = item["tree"]
-        profiles[name] = {"mode": item["mode"], "language": item["language"]}
+        profiles[name] = package_settings(item["language"], item["mode"])
     profiles["Full"] = {}
     for mode in renderer.MODES:
+        profiles["advanced-" + mode] = dict(
+            mode=mode, act2=False, hiddenAreas=[10, 75, 113], mobLeft=False, navRight=False,
+            arrowShape="chevron", markerShape="circle", estimate="solid", corners="round",
+            columns=3, autoWidth=False, stroke=29, outline=True, shadow=True, plateColor="#183145",
+            arrowAlpha=62, diamondAlpha=80, labelAlpha=90, separateArrow=True, arrowSize=85,
+            separateScale=True, monsterScale=85, eliteDots=True, separateElite=True, eliteDotSize=112,
+            familyTint=True, frameTint=True, lineAlpha=85, titleAlpha=70, lineScale=87,
+            bossTint=True, fireColor="#CC8032", coreColor="#BAFC55", emptySymbol=False,
+        )
+        profiles["monsters-only-" + mode] = dict(
+            mode=mode, navigation=False, diagnostics=False, cowCache=False
+        )
+        profiles["editor-standard-" + mode] = dict(mode=mode, namedBosses=False, contentScale=80, statusDetails=False)
         profiles["no-monsters-" + mode] = {"mode": mode, "monsters": False}
     profiles["custom-navigation"] = dict(
         monsters=False, diagnostics=False, bottom=168, rangeX=72, rangeY=95
@@ -117,6 +180,31 @@ def verify(seed=None, *, exe=EXE, packages=OUT, out=REPORT):
         "followMap": False,
         "hiddenPosition": "left",
     }
+    quiet = dict(affixes=False, immunities=False, family=False, auras=False)
+    ordinary = dict(quiet, crowns=False, bosses=False, names=False)
+    profiles.update({
+        "history-only-map": dict(mode="Map", navigation=False, diagnostics=False),
+        "diagnostics-only": dict(navigation=False, monsters=False, diagnosticAlpha=40,
+                                 searchingColor="#123ABC", missingColor="#445566", noTargetsColor="#D4A044"),
+        "boss-only-minimal": dict(quiet, navigation=False, diagnostics=False, dots=False,
+                                  crowns=False, names=False),
+        "all-hidden": dict(ordinary, dots=False),
+        "only-positions": ordinary,
+        "positions-lightning": dict(ordinary, affixes=True, affixMask=16),
+        "only-bosses-map": dict(quiet, mode="Map", dots=False, crowns=False, names=False),
+        "only-elite": dict(quiet, mode="Map", dots=False, bosses=False, names=False),
+        "only-names": dict(quiet, mode="Feet", dots=False, crowns=False, bosses=False),
+        "positions-head": dict(quiet, mode="Head", crowns=False, cowCache=False),
+        "positions-map": dict(quiet, mode="Map", crowns=False, language="koKR"),
+        "no-cache": dict(cowCache=False),
+        "signal-tints": dict(signalColors={"affixMask.4": "#88E8FF", "immuneMask.3": "#FF8800",
+                                           "auraMask.1": "#D788FF"}, markerTint=True,
+                             cowSize=150, cowAlpha=48, dotAlpha=60, crownAlpha=35, bossAlpha=80),
+        "custom-names": dict(monsterLabels={"zhCN": {"1": "冥河娃娃", "2": "闪电幽魂", "5": "督瑞尔"}},
+                             monsterLabelFrames={"12": True}, hiddenMonsterNames=[3, 20],
+                             monsterLabelColors={"1": "#FFFFFF"}, monsterLabelSize=18),
+        "long-names": dict(monsterLabels={"zhCN": {str(i): "六个中文字符" for i in range(1,22)}}),
+    })
     print("seed", seed, flush=True)
     out.parent.mkdir(exist_ok=True, parents=True)
     with tempfile.TemporaryDirectory(prefix="D2RNav-验证-", dir=out.parent) as tmp:
@@ -126,29 +214,48 @@ def verify(seed=None, *, exe=EXE, packages=OUT, out=REPORT):
         def verify_one(name):
             # A loose HUD export exceeds 200 MB. Retain only concurrent jobs.
             with tempfile.TemporaryDirectory(dir=base) as folder:
-                compare(name, Path(folder))
+                try:
+                    compare(name, Path(folder))
+                except Exception as error:
+                    print("FAILED", name, repr(error), flush=True)
+                    raise
 
         def compare(name, dest):
             settings = profiles[name]
             profile = dest / (name + ".json")
             profile.write_text(json.dumps(settings), encoding="utf-8")
             subprocess.run(
-                [portable, "--export", profile, dest], cwd=base, check=True, timeout=180
+                [portable, "--export", profile, dest], cwd=base, check=True, timeout=1200
             )
             folder = dest / "D2RNav/D2RNav.mpq"
             actual = renderer.digest(folder)
-            if name == "legacy-map":
-                expected = next(
-                    p["tree"]
-                    for p in entries
-                    if p["mode"] == "Map" and p["language"] == "zhCN"
-                )
+            # Standard profiles have an independently built, byte-verified Pixel ZIP.
+            # Custom profiles use a fresh source export with the identical JSON.
+            if name.startswith("editor-standard-"):
+                expected = next(item["tree"] for item in entries if item["language"] == "zhCN"
+                                and item["mode"] == settings["mode"])
             elif name in trees:
                 expected = trees[name]
             else:
                 _, expected = renderer.export(settings, dest / "local")
+            if name == "legacy-map":
+                mode = settings["mode"]
+                baseline = {"mode": mode}
+                _, canonical = renderer.export(baseline, dest / "baseline")
+                if expected != canonical:
+                    raise RuntimeError(f"{name}: profile differs from canonical export")
+            if name.startswith("editor-standard-") and actual != expected:
+                raise RuntimeError(f"{name}: editor preset differs from Pixel ZIP")
+            if name in trees and actual != expected:
+                with zipfile.ZipFile(packages / name) as z:
+                    mismatched = [k for k in z.namelist() if z.read(k) != (folder/k.split("/",2)[2]).read_bytes()]
+                raise RuntimeError(f"{name}: EXE differs from Pixel package: {mismatched}")
             if actual != expected:
-                raise RuntimeError(f"{name}: {actual} != {expected}")
+                local = dest / "local/D2RNav/D2RNav.mpq"
+                left, right = hashes(folder), hashes(local)
+                changed = sorted(k for k in left.keys() & right.keys() if left[k] != right[k])
+                raise RuntimeError(f"{name}: EXE only {sorted(left.keys()-right.keys())}, "
+                                   f"local only {sorted(right.keys()-left.keys())}, changed {changed}")
             results["checks"][name] = {
                 **check_files(folder, settings, reference),
                 "profile": settings,
@@ -157,7 +264,7 @@ def verify(seed=None, *, exe=EXE, packages=OUT, out=REPORT):
             }
             print(name, actual, flush=True)
 
-        with ThreadPoolExecutor(max_workers=3) as pool:
+        with ThreadPoolExecutor(max_workers=6) as pool:
             list(pool.map(verify_one, profiles))
     out.write_text(json.dumps(results, indent=2, sort_keys=True), encoding="utf-8")
 

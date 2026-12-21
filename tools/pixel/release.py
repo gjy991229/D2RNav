@@ -5,9 +5,10 @@ from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 import json
 from pathlib import Path
+import shutil
 import struct
 import subprocess
-from tempfile import TemporaryDirectory
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 import zipfile
 
 from scripts.wayfinder.core import build as core
@@ -15,13 +16,13 @@ from tools.bin_full import attenuation
 from tools.bin_full.ui.build import STOCK_SHA
 from tools.display import d3dcompile, grid_link
 from tools.pixel.compute import build as compute
-from tools.pixel.compute.lighting import checked
+from tools.bin_full.compute.lighting import checked
 from tools.pixel.link import compile_package
 from tools.pixel.profiles import ASSETS, HERE, LANGUAGES, MODES, UI, read, source
 
 ROOT = HERE.parents[1]
 VERSION = read(ROOT / "VERSION").strip()
-DEFAULT_OUT = ROOT / "artifacts/pixel-95039"
+DEFAULT_OUT = ROOT / "artifacts" / f"v{VERSION}" / "pixel"
 COMMON = ROOT / "scripts/wayfinder/assets/common.zip"
 FIXED = ROOT / "tools/bin_full/assets"
 PREFIX = "D2RNav/D2RNav.mpq/"
@@ -181,6 +182,18 @@ def package_all(work, out):
     return manifest
 
 
+def promote(file, destination):
+    """Give outputs the destination directory's ACL, not a private build ACL."""
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=destination.parent, delete=False) as stream:
+        staged = Path(stream.name)
+    try:
+        shutil.copyfile(file, staged)
+        staged.replace(destination)
+    finally:
+        staged.unlink(missing_ok=True)
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--native", type=Path, default=ROOT / "artifacts/vfx-stock-95039/native")
@@ -203,8 +216,7 @@ def main():
             for file in (Path(tmp) / part).rglob("*"):
                 if file.is_file():
                     destination = out / file.relative_to(tmp)
-                    destination.parent.mkdir(parents=True, exist_ok=True)
-                    file.replace(destination)
+                    promote(file, destination)
 
 
 if __name__ == "__main__":

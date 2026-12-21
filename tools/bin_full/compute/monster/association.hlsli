@@ -10,7 +10,7 @@ void assignSignals(uint lane,uint n){
   if(best==NIL)continue;
   uint j=best&2047u;
   if(aura){
-   InterlockedOr(accessory[j>>3u],(1u<<(id-84u))<<((j&7u)*4u));
+   InterlockedOr(ACCESSORY(j>>3u),(1u<<(id-84u))<<((j&7u)*4u));
    continue;
   }
   // An ordinary-radius candidate also needs BOTH observations and

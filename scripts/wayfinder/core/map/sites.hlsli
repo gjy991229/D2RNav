@@ -45,12 +45,12 @@ bool connected(uint from,uint to){
 
 bool atExit(uint from,uint to,uint flags,int2 local){
  if(from==46&&to>=66&&to<=72)return all(abs(local-tombDoor(to))<=12);
- if((from==109&&(to==121||to>=133))||(from==1&&to==39))return true;
+ if(from==109&&(to==121||to>=133))return true;
  uint exact=(flags>>8)&~(flags>>16)&255;
  LOOP while(exact){
   uint i=firstbitlow(exact);exact&=exact-1;
-  uint id=(bins[0].words[WF_IDS+(i>>2)]>>(8*(i&3)))&255;
-  if(id==to&&all(abs(local-unpack(bins[0].words[WF_POINTS+i]))<=12))return true;
+  uint id=(WF_WORD(WF_IDS+(i>>2))>>(8*(i&3)))&255;
+  if(id==to&&all(abs(local-unpack(WF_WORD(WF_POINTS+i)))<=12))return true;
  }
  return false;
 }

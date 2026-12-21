@@ -115,6 +115,25 @@ def widths(names, style):
     return [min(w, MAX_WIDTH) for w, _ in _measure(names, style, style["mode"])[3]]
 
 
+def double_pixels(names, style, mode):
+    """Rasterize outlines again at 2x, retaining the original pen positions and bearings."""
+    width, height, glyphs, lines = _measure(names, style, mode)
+    font = ImageFont.truetype(str(typeface._catalog()[style["font"]][0]), style["fontSize"] * 2)
+    out = bytearray()
+    # Match atlas()'s first-use order. Four consecutive samples fit one alpha byte.
+    for char in dict.fromkeys(c for _, letters in lines for _, _, c in letters):
+        g = glyphs[char]
+        mask = font.getmask(char, mode="L")
+        ink = Image.frombytes("L", mask.size, bytes(mask))
+        ink = ink.crop(ink.getbbox()).resize((2*g.width, 2*g.height), Image.Resampling.LANCZOS)
+        tile = Image.new("L", (width*2, height*2))
+        tile.paste(ink)
+        pixels = tile.tobytes().translate(_PALETTE)
+        out.extend(a | b << 2 | c << 4 | d << 6
+                   for a, b, c, d in zip(*(pixels[i::4] for i in range(4))))
+    return bytes(out)
+
+
 def _array(key, words):
     padded = (words or [0]) + [0] * (-max(1, len(words)) % 4)
     rows = ["uint4(" + ",".join(f"{v}u" for v in padded[i:i+4]) + ")"

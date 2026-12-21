@@ -15,12 +15,37 @@ VERSION = (ROOT / "VERSION").read_text().strip()
 OUT = ROOT / "artifacts/bin-all-95039/packages"
 
 
+package_settings = nw.package_settings
+
+
+def verify_archive(path, expected):
+    """Recompute the exported tree hash without creating a second loose mod."""
+    prefix = "D2RNav/D2RNav.mpq/"
+    tree = hashlib.sha256()
+    with zipfile.ZipFile(path) as z:
+        files = z.namelist()
+        if len(files) != len(set(files)):
+            raise RuntimeError(f"Duplicate archive path in {path.name}")
+        for name in sorted(files):
+            if not name.startswith(prefix):
+                raise RuntimeError(f"Unexpected archive path: {name}")
+            entry = hashlib.sha256()
+            with z.open(name) as src:
+                for chunk in iter(lambda: src.read(1 << 20), b""):
+                    entry.update(chunk)
+            tree.update(name[len(prefix):].encode() + b"\0" + entry.digest())
+        if (tree.hexdigest() != expected
+                or z.read(prefix + "modinfo.json") != nw.MODINFO_BYTES
+                or z.read(prefix + nw.BUILD_FILE) != nw.BUILD_BYTES):
+            raise RuntimeError(path.name)
+
+
 def build(profile, out=OUT):
     out = out.resolve()
     lang, mode = profile
     name = f"D2RNav-{VERSION}-{lang}-{mode}.zip"
     with tempfile.TemporaryDirectory(dir=out) as tmp:
-        target, digest = nw.export({"mode": mode, "language": lang}, tmp)
+        target, digest = nw.export(package_settings(lang, mode), tmp)
         path = Path(tmp) / name
         with zipfile.ZipFile(path, "w") as z:
             for p in sorted(target.rglob("*")):
@@ -31,15 +56,7 @@ def build(profile, out=OUT):
                         compress_type=zipfile.ZIP_DEFLATED,
                         compresslevel=9,
                     )
-        with zipfile.ZipFile(path) as z:
-            z.extractall(Path(tmp) / "verify")
-        folder = Path(tmp) / "verify/D2RNav/D2RNav.mpq"
-        if (
-            nw.digest(folder) != digest
-            or json.loads((folder / "modinfo.json").read_bytes()) != {"name": "D2RNav"}
-            or (folder / nw.BUILD_FILE).read_bytes() != nw.BUILD_BYTES
-        ):
-            raise RuntimeError(name)
+        verify_archive(path, digest)
         path = path.replace(out / name)
         print(name, digest[:12], flush=True)
         return dict(

@@ -1,10 +1,13 @@
 """Lightweight live layout sketch. Nothing from this canvas is written into the mod."""
 
 import random
+import zipfile
 from functools import lru_cache
 from math import cos, sin
 
 from PIL import Image, ImageColor, ImageDraw, ImageFont
+from tools.bin_full.ui.build import DESCRIPTORS
+from tools.display import advanced, monster_labels
 
 if __package__:
     from . import navwatch as nw
@@ -21,6 +24,59 @@ def font(size, lang, face=None):
     else:
         path = nw.typeface.SYSTEM / ("malgunbd.ttf" if lang == "koKR" else "msyhbd.ttc")
     return ImageFont.truetype(str(path), size)
+
+
+@lru_cache(maxsize=1)
+def _monster_glyphs():
+    with zipfile.ZipFile(nw.ASSETS / "render.zip") as assets:
+        return assets.read("glyphs.bin")
+
+
+@lru_cache(maxsize=96)
+def _sample(lang, title, value, hue, braid, size, plate, plate_color, frame_color):
+    # Read the exported cells directly. This keeps long Latin names, original
+    # Chinese strokes, and unsupported font errors consistent with the export.
+    key = str(title)
+    profile = monster_labels.DEFAULT_PROFILE | dict(
+        language=lang, hiddenMonsterNames=[i for i in monster_labels.IDS if i != title],
+        monsterLabels={lang: {key: value}}, monsterLabelColors={key: hue},
+        monsterLabelFrames={key: braid}, monsterLabelSize=size,
+    )
+    monster_labels.validate(profile)
+    rows = monster_labels.artwork(_monster_glyphs(), profile)
+    lane = (DESCRIPTORS + title) * 4
+    first, count = rows[lane + 2:lane + 4]
+    picture = Image.new("RGBA", (count * 24 + 12, 36))
+    ImageDraw.Draw(picture).rounded_rectangle(
+        (2, 4, picture.width - 3, 31), radius=4, fill=(*ImageColor.getrgb(plate_color), round(255 * plate / 100))
+    )
+    rgb = ImageColor.getrgb(hue)
+    for g in range(count):
+        start = rows[(DESCRIPTORS + first + g) * 4]
+        for i in range(24 * 24):
+            sub = start + i
+            code = (rows[sub // 8] >> (4 * (sub % 8))) & 15
+            if not code:
+                continue
+            color = (3, 4, 7, 179) if code == 15 else (
+                *(round(c * (code - 1) / 13) for c in rgb), 255
+            )
+            picture.putpixel((6 + 24 * g + i % 24, 6 + i // 24), color)
+    if braid:
+        frame = monster_labels.frame_image(count)
+        if frame_color:
+            overlay = Image.new("RGBA", frame.size, frame_color)
+            overlay.putalpha(frame.getchannel("A"))
+            frame = overlay
+        picture.alpha_composite(frame)
+    return picture
+
+
+def title_sample(s, title):
+    return _sample(s["language"], title, monster_labels.name(s, title),
+                   monster_labels.color(s, title), monster_labels.framed(s, title),
+                   s["monsterLabelSize"], s["monsterPlate"], s["monsterPlateColor"],
+                   s["frameColor"] if s["frameTint"] else None)
 
 
 @lru_cache(maxsize=3)
@@ -50,11 +106,22 @@ def scene(w, h):
     return Image.composite(Image.new("RGB", (w, h), "#090d11"), img, shade)
 
 
-def render(s, width, height, showmap=True, home="center", guides=True, focus=None):
+@lru_cache(maxsize=32)
+def _widest(face, labels):
+    return max(face.getlength(t) for t in labels if t)
+
+
+def render(s, width, height, showmap=True, home="center", guides=True, focus=None, area=None, status=None):
     s = nw.effective(s)
+    if s["mode"] == "Map":
+        s["navigation"] &= advanced.visible(s, "nav", home)
+    s["navigation"] &= area not in advanced.hidden_areas(s) and (
+        s["town"] or area not in (1, 40, 75, 103, 109)
+    )
     w = max(width, 400)
     h = max(height, 225)
     k = h / 1080
+    content = s["contentScale"] / 100
     img = scene(w, h).copy()
     ink = Image.new("RGBA", (w, h))
     d = ImageDraw.Draw(ink)
@@ -68,18 +135,29 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
     def point(x, y, r, c):
         d.ellipse((x - r, y - r, x + r, y + r), fill=c)
 
-    def plate(x, y, txt, col, alpha=1, sz=21, bg=0.74, face=None):
+    def plate(x, y, txt, col, alpha=1, sz=21, bg=0.74, face=None, accents=None):
+        sz *= advanced.monster_scale(s)/100 if accents else content
         f = font(max(10, round(sz * k)), lang, face)
-        tw = f.getlength(txt) / 2 + 5
-        th = max(8, sz * k * 0.7 + 2)
+        tw = f.getlength(txt) / 2 + 5 * content
+        th = max(8, sz * k * 0.7 + 2 * content)
         x = min(w - tw, max(tw, x))
         y = min(h - th, max(th, y))
         d.rounded_rectangle(
             (x - tw, y - th, x + tw, y + th),
-            radius=3,
-            fill=(5, 8, 13, int(255 * alpha * bg)),
+            radius=3 if accents or s["corners"]=="round" else 0 if s["corners"]=="square" else 2,
+            fill=tint(s["monsterPlateColor" if accents else "plateColor"], alpha * bg),
         )
-        d.text((x, y), txt, font=f, fill=tint(col, alpha), anchor="mm")
+        if accents:
+            start = x - f.getlength(txt) / 2
+            for part, hue in accents:
+                d.text((start, y), part, font=f, fill=tint(hue, alpha), anchor="lm")
+                start += f.getlength(part)
+        else:
+            opacity = alpha*s["labelAlpha"]/100
+            if s["shadow"]:
+                d.text((x+1,y+1), txt, font=f, fill=tint(s["effectColor"],opacity*.72), anchor="mm")
+            d.text((x, y), txt, font=f, fill=tint(col, opacity), anchor="mm",
+                   stroke_width=int(s["outline"]), stroke_fill=tint(s["effectColor"],opacity))
 
     mx, my = (
         (cx, cy)
@@ -140,37 +218,52 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
             fill="#76e0f0",
             width=2,
         )
-        if s["monsters"]:
+        if status and s["diagnostics"]:
+            dx = s["statusWidth"] * scale / 2
+            top = my + s["statusY"] * scale
+            d.rectangle((mx-dx, top, mx+dx, top+s["statusHeight"]*scale),
+                        fill=tint(s[status], s["diagnosticAlpha"]/100))
+        if s["monsters"] and advanced.visible(s, "mob", home):
             a = s["monsterAlpha"] / 100
             f = scale * s["mapScale"] / 100
+            artwork = f * advanced.monster_scale(s)/100
             rng = random.Random(47)
+            regular = a * s["dotAlpha"] / 100
+            elite = a * s["crownAlpha"] / 100
+            boss = a * s["bossAlpha"] / 100
             if s["dots"]:
                 for group, (gx, gy) in enumerate(
                     [(-197, -12), (161, 78), (55, -104), (-20, 128)]
                 ):
-                    for _ in range(6):
+                    for index in range(6):
                         x = mx + (gx + rng.randint(-54, 54)) * f
                         y = my + (gy + rng.randint(-33, 33)) * f
-                        color = (
-                            s["dotColor"]
-                            if s["markerTint"]
-                            else (
-                                ["#57dfff", "#d794ff", "#ff7658", "#9cdf7a"][group]
-                                if s["classColors"]
-                                else "#13ffff"
-                            )
-                        )
-                        r = max(1.6, s["dotSize"] * 0.056 * f)
-                        point(x, y, r + 1, tint("#060d19", a))
-                        point(x, y, r, tint(color, a))
+                        r = max(1.6, s["dotSize"] * 0.056 * artwork)
+                        if advanced.tinted(s, "dot"):
+                            point(x, y, r, tint(s["dotColor"], regular))
+                        elif s["classColors"] and group:
+                            shade = ("magic", "physical", "fire", "lightning", "cold", "poison")[(group*2+index)%6]
+                            point(x, y, r+1, tint(s["rimColor"], regular))
+                            point(x, y, r, tint(s[shade+"Color"], regular))
+                        else:
+                            for layer, radius in (("outer", 1), ("middle", .72), ("inner", .48), ("core", .38)):
+                                point(x, y, r*radius, tint(s[layer+"Color"], regular))
+            if s["cowCache"]:
+                r = max(2, s["cowSize"] * .044 * artwork)
+                for dx, dy in [(-292, 78), (-271, 70), (-279, 99), (-247, 98)]:
+                    x, y = mx + dx*f, my + dy*f
+                    d.ellipse((x-r, y-r, x+r, y+r),
+                              outline=tint(s["cowColor"], a*s["cowAlpha"]/100),
+                              width=max(1, round(r*.36)))
             bx, by = mx - 107 * f, my - 79 * f
             if s["crowns"] and s["eliteDots"]:
-                color = s["crownColor"] if s["markerTint"] else (
-                    "#57dfff" if s["classColors"] else "#13ffff"
+                color = s["crownColor"] if advanced.tinted(s,"crown") else (
+                    s["coldColor"] if s["classColors"] else s["coreColor"]
                 )
-                point(bx, by, max(2, s["dotSize"] * .056 * f), tint(color, a))
+                size = s["eliteDotSize"] if s["separateElite"] else s["dotSize"]
+                point(bx, by, max(2, size * .056 * artwork), tint(color, elite))
             elif s["crowns"]:
-                u = max(0.39, f * s["crownSize"] / 100)
+                u = max(0.39, artwork * s["crownSize"] / 100)
                 d.polygon(
                     [
                         (bx + x * u, by + y * u)
@@ -184,51 +277,54 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
                             (-9, 9),
                         ]
                     ],
-                    fill=tint(s["crownColor"] if s["markerTint"] else "#ffc74f", a),
+                    fill=tint(s["crownColor"] if advanced.tinted(s,"crown") else "#ffc74f", elite),
                 )
             parts = {
                 "zhCN": ["恶", "(审)", "诅电", "火冰"],
                 "enUS": ["D", "(Cv)", "Cu Lt", "Fi Co"],
                 "koKR": ["악", "(선)", "저전", "화냉"],
             }[lang]
-            if not s["auraMask"] & 2:
-                parts[1] = ""
+            hues = s["signalColors"]
+            gold = "#ffc879"
+            accents = [(parts[0], s["familyColor"] if s["familyTint"] else gold)] if s["family"] else []
+            if s["auras"] and s["auraMask"] & 2:
+                accents.append((parts[1], hues.get("auraMask.1", gold)))
             for i, key, masks in [(2, "affixMask", (1, 16)), (3, "immuneMask", (4, 16))]:
+                if not s["affixes" if i == 2 else "immunities"]:
+                    continue
                 cells = parts[i].split() if lang == "enUS" else list(parts[i])
-                parts[i] = (" " if lang == "enUS" else "").join(
-                    v for v, bit in zip(cells, masks) if s[key] & bit
-                )
-            title = (parts[0] if s["family"] else "") + (parts[1] if s["auras"] else "")
-            affixes = parts[2] if s["affixes"] else ""
-            immunities = parts[3] if s["immunities"] else ""
-            words = " | ".join(filter(None, (title, affixes, immunities)))
+                first = True
+                for symbol, bit in zip(cells, masks):
+                    if not s[key] & bit:
+                        continue
+                    if first and accents:
+                        accents.append((" | ", gold))
+                    elif not first and lang == "enUS":
+                        accents.append((" ", gold))
+                    accents.append((symbol, hues.get(f"{key}.{bit.bit_length()-1}", gold)))
+                    first = False
+            words = "".join(text for text, _ in accents)
             if words:
-                plate(bx, by - 31 * f, words, "#ffc879", a, 19, s["monsterPlate"] / 100)
+                plate(bx, by - 31 * f, words, gold, a*s["lineAlpha"]/100, 19*s["lineScale"]/100, s["monsterPlate"] / 100, accents=accents)
             x, y = mx + 222 * f, my - 48 * f
             if s["bosses"]:
                 point(
                     x,
                     y,
-                    max(4, 10 * f),
-                    tint(s["bossColor"] if s["markerTint"] else "#fe7849", a),
+                    max(3, .1 * s["bossSize"] * artwork),
+                    tint(s["bossColor"] if advanced.tinted(s,"boss") else "#fe7849", boss),
                 )
-                point(x, y, 2, tint("#411918", a))
-            if s["names"] and s["dangerNames"]:
-                plate(
-                    mx - 169 * f, my + 62 * f,
-                    {"zhCN": "电鬼", "enUS": "Soul", "koKR": "영혼"}[lang],
-                    "#acdcff", a, 19, s["monsterPlate"] / 100,
-                )
-            if s["names"] and s["bossNames"]:
-                plate(
-                    x,
-                    y + 27 * f,
-                    {"zhCN": "墨菲斯托", "enUS": "Mephisto", "koKR": "메피스토"}[lang],
-                    "#f8ce85",
-                    a,
-                    18,
-                    s["monsterPlate"] / 100,
-                )
+                point(x, y, 2, tint("#411918", boss))
+            widths = monster_labels.widths(s)
+            for title, tx, ty in ((2, bx, by + 33 * f), (6, x, y + 33 * f)):
+                if not widths[title - 1]:
+                    continue
+                sample = title_sample(s, title)
+                zoom = max(.48, artwork)
+                badge = sample.resize((round(sample.width * zoom), round(sample.height * zoom)),
+                                      Image.Resampling.LANCZOS)
+                badge.putalpha(badge.getchannel("A").point(lambda v: int(v * a * s["titleAlpha"]/100)))
+                ink.alpha_composite(badge, (round(tx - badge.width / 2), round(ty - badge.height / 2)))
     mode = s["mode"]
     rx = cx * s["rangeX"] * 0.01
     ry = cy * s["rangeY"] * 0.01
@@ -238,7 +334,7 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
         rx, ry = (285 * zoom, 143 * zoom) if mini else (428 * zoom, 253 * zoom)
         floor = ry
         cx, cy = mx, my
-    if guides and mode in ("Full", "Map") and not (mode == "Map" and not showmap):
+    if s["navigation"] and guides and mode in ("Full", "Map") and not (mode == "Map" and not showmap):
         if mode == "Full":
             d.rectangle((0, h - s["bottom"] * k, w, h), fill=(168, 112, 41, 19))
         for x in range(int(cx - rx), int(cx + rx), 9):
@@ -247,7 +343,7 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
         for y in range(int(cy - ry), int(cy + floor), 9):
             for x in (cx - rx, cx + rx):
                 d.line((x, y, x, y + 4), fill=(232, 183, 108, 124))
-    labels = nw.label_table(s)
+    labels = nw.label_table(s) if s["navigation"] else []
     pts = [
         (focus or 81, -0.86, -0.43),
         (167, 0.36, -0.44),
@@ -258,33 +354,38 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
     pts = [
         (i, x, y)
         for i, x, y in pts
-        if i not in s["hidden"]
+        if s["navigation"] and i not in s["hidden"]
         and (i != 167 or s["waypoints"])
         and (i != 92 or s["approximate"])
         and (i != 94 or s["arrived"])
     ]
     a = s["navAlpha"] / 100
 
-    def marker(x, y, theta, col, near, u):
+    def marker(x, y, theta, col, near, u, approx=False):
         if not s["arrows"]:
             return
-        r = max(3.7, 12 * u * s["markerScale"] / 100)
-        verts = (
-            [(1, 0), (0, 1), (-1, 0), (0, -1)]
-            if near
-            else [(1, 0), (-0.72, -0.66), (-0.29, 0), (-0.72, 0.66)]
-        )
-        poly = [
-            (
-                x + r * (j * cos(theta) - b * sin(theta)),
-                y + r * (b * cos(theta) + j * sin(theta)),
-            )
-            for j, b in verts
-        ]
+        size = s["arrowSize"] if not near and s["separateArrow"] else s["markerScale"]
+        r = max(2., (7 if near else 10.5) * u * size / 100)
+        alpha = a*s["diamondAlpha" if near else "arrowAlpha"]/100
+        hue = tint(col, alpha)
+        width = max(1, round(s["stroke"]*.1*u*size/100))
         if near:
-            d.line(poly + poly[:1], fill=tint(col, a), width=2)
+            if s["markerShape"] == "circle":
+                d.ellipse((x-r*.7,y-r*.7,x+r*.7,y+r*.7), outline=hue, width=width)
+            elif s["markerShape"] == "cross":
+                d.line((x-r,y,x+r,y), fill=hue, width=width)
+                d.line((x,y-r,x,y+r), fill=hue, width=width)
+            else:
+                d.line([(x+r,y),(x,y+r),(x-r,y),(x,y-r),(x+r,y)], fill=hue, width=width)
+            return
+        verts = [(-.72,-.66),(1,0),(-.72,.66)]
+        if s["arrowShape"] == "classic":
+            verts.append((-.29,0))
+        poly = [(x+r*(j*cos(theta)-b*sin(theta)),y+r*(b*cos(theta)+j*sin(theta))) for j,b in verts]
+        if s["arrowShape"] == "chevron" or (approx and s["estimate"]=="hollow"):
+            d.line(poly, fill=hue, width=width)
         else:
-            d.polygon(poly, fill=tint(col, a))
+            d.polygon(poly, fill=hue)
 
     import math
 
@@ -295,22 +396,30 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
             else "waypointColor"
             if i == 167
             else "goalColor"
-            if i >= 140
+            if advanced.category(i) in ("questTargets", "namedBosses")
             else "normalColor"
         ]
+        if s["bossNavTint"] and i in nw.NAMED_BOSSES:
+            col = s["bossNavColor"]
+        if s["estimateTint"] and i == 92:
+            col = s["estimateColor"]
         col = s["targetColors"].get(str(i), col)
         if mode == "Map" and not showmap:
             break
         if mode in ("Head", "Feet"):
-            u = k * s["panelScale"] / 100
-            xx = (
-                w * (0.5 + s["offsetX"] / 1000)
-                + ((j % 2) - 0.5) * (196 + s["colGap"]) * u
-            )
-            yy = (
-                h * ((0.347 if mode == "Head" else 0.597) + s["offsetY"] / 1000)
-                + (j // 2 - 1) * (30 + s["rowGap"]) * u
-            )
+            u = k * nw.modes.panel_scale(s)
+            cols = s["columns"]
+            row, column = divmod(j, cols)
+            rows = (len(pts)+cols-1)//cols
+            line = pts[row*cols:(row+1)*cols]
+            face = font(max(10,round(s["fontSize"]*u)),lang,s["font"])
+            sizes = [(face.getlength(labels[key])+40*u if s["labels"] else 44*u) for key,_,_ in line]
+            if not s["autoWidth"] and s["labels"]:
+                sizes = [_widest(face,tuple(labels))+40*u]*len(line)
+            gap = s["colGap"]*u
+            span = sum(sizes)+(len(sizes)-1)*gap
+            xx = w*(.5+s["offsetX"]/1000)-span*.5+sum(sizes[:column])+column*gap+sizes[column]*.5
+            yy = h*nw.modes.panel_y(s)+(row-(rows-1.5 if rows>1 else 0))*(30+s["rowGap"])*u
             if s["labels"]:
                 plate(
                     xx,
@@ -323,12 +432,12 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
                     s["font"],
                 )
             marker(
-                xx - (88 * u if s["labels"] else 0),
+                xx - (sizes[column]/2-15*u if s["labels"] else 0),
                 yy,
                 math.atan2(y, x),
                 col,
-                i == 94,
-                u,
+                i == 94 or (i == 167 and s["diamondRadius"] >= 10),
+                u, i == 92,
             )
         else:
             dx = x * w
@@ -350,7 +459,7 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
                 )
                 ty = yy + 36 * k if pin or dy < 0 else yy - 36 * k
                 plate(tx, ty, labels[i], col, a, s["fontSize"], s["plateAlpha"] / 100, s["font"])
-            marker(xx, yy, math.atan2(dy, dx), col, pin, k)
+            marker(xx, yy, math.atan2(dy, dx), col, pin, k * content, i == 92)
     if guides:
         y = h - 39 * k
         for j in range(8):

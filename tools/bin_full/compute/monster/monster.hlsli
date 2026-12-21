@@ -3,24 +3,47 @@
 #define RESULT(i) arena[2048+512+(i)-144]
 // Conservative frame-local text bounds in units of four pixels.
 // Four accessory bits per root. Keep the 14-bit primary payload intact.
-groupshared uint accessory[256];
+#ifdef BIN_PRODUCER
+// M and N execute in separate groups with independent shared memory.
+// In M, use the 289-word N packet for the 256 accessory and 32 title words.
+#define ACCESSORY(i) packet[i]
+#define TITLE_NAMES(i) packet[256u+(i)]
+#else
+groupshared uint accessory[256],spans[32];
+#define ACCESSORY(i) accessory[i]
+#define TITLE_NAMES(i) spans[i]
+#endif
 uint halfWord(uint info,uint flags,uint names){
- if(!flags)return 0u;
+ // Empty paired channels retain the elite marker but need no text box.
+ if(!flags||(!(flags&4095u)&&!names&&!(info&0x1000000u)))return 0u;
  uint a=max(1u,countbits(flags&63u));
  uint b=max(1u,countbits(((flags>>6)&63u)|((info>>17)&63u)));
  uint prefix=uint((info&0x1000000u)!=0u)+1u+((flags&4096u)?1u+max(1u,countbits(names&7u)):0u);
  return 1u+((prefix+a+b)*28u+7u)/8u;
 }
-groupshared uint spans[32];
+// Rebuilt in both producer templates from the exact same 21 title lengths
+// used to pack the UI. Store width once per selected actor, outside the loops.
+#ifdef MONSTER_LABEL_TEMPLATE
+static const uint monsterTitleCells[21]={6,5,4,3,2,1,6,5,4,3,2,1,6,5,4,3,2,1,4,5,6};
+#else
+static const uint monsterTitleCells[21]={1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,1,1,1,1};
+#endif
+float titleRadius(uint kind){return float((kind>>5u)*12u+6u);}
+float titleCenter(float x,float radius){return clamp(x,radius-448.f,448.f-radius);}
+// Placement 3 clears the entire affix strip when the lower row is blocked.
+float titleRow(uint place){return place==2u?33.f:place==3u?-64.f:-33.f;}
 #include "palette.hlsli"
 #include "pulse.hlsli"
 #ifndef GRADE
 #define GRADE 2
 #endif
-// Called by one dedicated 128-thread group, with the same scratch in BIN and Grid.
+// Called by 128 workers, with the same scratch and strides in BIN and Grid.
 groupshared uint raisedFloor,ncand,boundPresent,nreg,nroots,widest;
 groupshared uint arena[5120];
-groupshared uint tileHeads[450], specials[112], picks[32], kinds[32], placements[32];
+// cells[0..1023] is the signal list until assignSignals finishes. The
+// history/candidate pass then uses 0..543, leaving room for 450 tile heads.
+#define TILE_HEAD(i) cells[544u+(i)]
+groupshared uint specials[112], picks[32], kinds[32], placements[32];
 groupshared float2 points[32];
 groupshared uint profiles[32];
 static const uint NIL=0xffffffffu;
@@ -35,8 +58,8 @@ uint unitOffset(uint j){return arena[2048u+j]>>16;}
 uint unitTag(uint j){return (arena[j]>>14)&127u;}
 // Light=17 keeps positions at 34/51, or 14/21 after the engine applies
 // quality. A paired code carries the exact 3.1 Full actor tag and a bit
-// for types eligible for binding. Zero is a real tag (hellbovine).
-static const uint legalCodes[6]={0x55555555u,0xbaaa9555u,0xaaeafbfau,0x55555aaau,0xa5555555u,0x00001555u};
+// for types eligible for binding. Zero remains valid.
+static const uint legalCodes[6]={0x55555555u,0xbaaa9555u,0xaaeafbfau,0x55555aaau,0xa5555555u,0x00005555u};
 uint lightKind(float4 c,uint k){
  bool quality=min(abs(c.w-14.),abs(c.w-21.))<.075;
  if(!quality && min(abs(c.w-34.),abs(c.w-51.))>=.075)return 0;
@@ -76,7 +99,7 @@ void excludeBound(uint at,uint n){
   }
  }
  if(candidate!=NIL&&best<=2.25f&&second-best>.0625f){
-  if(arena[2048+candidate]&gateBit)InterlockedOr(tileHeads[candidate>>5u],1u<<(candidate&31u));
+  if(arena[2048+candidate]&gateBit)InterlockedOr(specials[candidate>>5u],1u<<(candidate&31u));
  }
 }
 
@@ -113,7 +136,7 @@ uint nearestUnit(uint at,uint count,bool aura){
 }
 
 #include "association.hlsli"
-uint getMask(uint p){return (p>>(GRADE*6))&63u;}
+uint getMask(uint info){return (info>>(5+GRADE*6))&63u;}
 uint sortKey(uint code,bool elite,bool marked,float2 d,uint i){
  uint rank=code>=4?0:marked?1:code&&elite?2:elite?3:4;
  // Same radial bucket: prefer the same angular sector when a light changes
@@ -125,7 +148,6 @@ uint sortKey(uint code,bool elite,bool marked,float2 d,uint i){
 float2 screenDelta(float2 d){return round(float2(d.x-d.y,(d.x+d.y)*.5)*6.4)*.25;}
 // Visit the few live roots around a signal, instead of matching every root against the entire signal list.
 uint match(uint i){if(i>=2048u)return 0;return arena[0+i]&16383u;}
-uint profile(uint info,uint vote){return (info>>5)&262143u;}
 // 32 x 64 cells for regular markers.
 groupshared uint inks[7], cover[7];
 // After the sort arena[4096+128..239] holds a 112 by 32 conservative microtile mask.
@@ -135,7 +157,7 @@ void microRect(float2 p,float2 r){
  uint bits=(0xffffffffu<<a.y)&(0xffffffffu>>(31-b.y));
  [loop]for(int col=a.x;col<=b.x;col++)InterlockedOr(arena[4096+128+col],bits);
 }
-void coverDot(float2 xy,uint mask){
+void coverDot(float2 xy){
  float2 p=xy+float2(448.,256.);
  float reach=8.5f;
  uint2 lo=(uint2)max(0.,(p-reach)/float2(32.,64.));
@@ -153,24 +175,29 @@ void regular(float2 xy,uint mask){
  uint tile=(v.y>>7)*28+(v.x>>7);
  uint slot;InterlockedAdd(nreg,1,slot);
  if(slot>=512)return;
- coverDot(xy,mask);
- InterlockedAdd(tileHeads[tile],1u);
+ coverDot(xy);
+ InterlockedAdd(TILE_HEAD(tile),1u);
  arena[4096+480+slot]=v.x|(v.y<<12)|(mask<<24);
 
 }
 groupshared uint sortN;
-void insertKey(uint key,float2 player){
+#include "history.hlsli"
+#include "cow.hlsli"
+void fallbackDot(uint key,float2 player,bool farm){
+ if(key==NIL)return;
+ uint id=key&2047u;
+ uint tag=unitTag(id);
+ bool observedCow=farm&&cowType(tag);
+ if(observedCow)InterlockedOr(COW_HERE,1u);
+ regular(screenDelta(worldXZ(lights[unitOffset(id)].xyz)-player),getMask(actorInfo(tag))|(observedCow?64u:0u));
+}
+void insertKey(uint key,float2 player,bool farm){
   [loop]for(uint b=0;b<32;b++){
    uint old;InterlockedMin(picks[b],key,old);
    key=max(key,old);if(key==NIL)break;
   }
-  if(key!=NIL){
-   uint id=key&2047u,idx=unitOffset(id);
-   uint type=actorInfo(unitTag(id));
-   regular(screenDelta(worldXZ(lights[idx].xyz)-player),getMask(profile(type,match(id))));
-  }
+  fallbackDot(key,player,farm);
 }
-#include "history.hlsli"
 void header(uint flags){
  RESULT(144+7)=asuint(cam[21].x);
  RESULT(144+8)=asuint(cam[21].y);
@@ -199,13 +226,14 @@ void solve(uint lane){
   raisedFloor=0;sortN=0;
   ncand=0;boundPresent=0;nreg=0;nroots=0;widest=0;
  }
- GroupMemoryBarrierWithGroupSync();
  if(lane<7){inks[lane]=0;cover[lane]=0;}
- [unroll]for(uint ai=0;ai<2;ai++)accessory[ai*128+lane]=0;
+#ifdef BIN_PRODUCER
+ if(lane<128u)
+#endif
+ { [unroll]for(uint ai=0;ai<2;ai++)ACCESSORY(ai*128+lane)=0; }
  if(lane<32){picks[lane]=NIL;placements[lane]=0;}
  [loop]for(uint h=lane;h<1024;h+=128)arena[4096+h]=NIL;
- [loop]for(uint u=lane;u<450;u+=128)tileHeads[u]=0;
- [loop]for(uint s=lane;s<112;s+=128)specials[s]=0;
+ if(lane<112u)specials[lane]=0;
  GroupMemoryBarrierWithGroupSync();
 // Preserve both T8 segments even if unrelated effects push light-list
  // indices past 2047. Only the native candidates use Full's 2048 slots.
@@ -265,12 +293,13 @@ void solve(uint lane){
   }
  }
  GroupMemoryBarrierWithGroupSync();
- if(!nroots){emptyPacket(lane,flags);return;}
  // Native actor lamps carry world XZ plus an independent vertical
  // attachment. Keep the same XZ for the spatial hash, history and display.
  // Navigation uses subtiles. One subtile equals two world units.
  float2 player=2.f*cameraPlayer(cam[12].xyz,cam[11].xyz);
  if(raisedFloor)player+=cam[11].xz*(rise/cam[11].y);
+ bool farm=cowEnabled()&&cowStorageFits(player)&&nroots<=512u&&ncand<=1024u;
+ if(!nroots&&(!farm||!cowHeader(priorWord(82u)))){emptyPacket(lane,flags);return;}
  uint n=min(nroots,2048u);
  // Only a bound-demon overlay requires a second pass. A color change
  // never causes a search for an old locator or a previous identity.
@@ -283,23 +312,27 @@ void solve(uint lane){
   }
   GroupMemoryBarrierWithGroupSync();
   [loop]for(uint j=lane;j<n;j+=128u){
-   if(tileHeads[j>>5]&(1u<<(j&31u))){arena[2048+j]|=0x4000u;}
+   if(specials[j>>5]&(1u<<(j&31u))){arena[2048+j]|=0x4000u;}
   }
   GroupMemoryBarrierWithGroupSync();
-  if(lane<64u)tileHeads[lane]=0;
+  if(lane<64u)specials[lane]=0;
  }
  assignSignals(lane,n);
  GroupMemoryBarrierWithGroupSync();
+ [loop]for(uint u=lane;u<450;u+=128)TILE_HEAD(u)=0;
  restoreAffixes(lane,n,player);
  GroupMemoryBarrierWithGroupSync();
+ [branch]if(farm){
+  cowPrepare(lane,n,player);
+  GroupMemoryBarrierWithGroupSync();
+ }
  [loop]for(uint j=lane;j<n;j+=128u){
   if(arena[2048+j]&0x4000u)continue;
   if(arena[j]&0x80000000u){
    arena[j]=(arena[j]&~(16383u|(3u<<28u)|(63u<<22u)))|(arena[2048u+j]&eliteBit);
-   InterlockedAnd(accessory[j>>3u],~(15u<<((j&7u)*4u)));
+   InterlockedAnd(ACCESSORY(j>>3u),~(15u<<((j&7u)*4u)));
   }
-  uint k=unitOffset(j),tag=unitTag(j);
-  uint info=actorInfo(tag);
+  uint k=unitOffset(j);
 
   float2 d=worldXZ(lights[k].xyz)-player;
   float2 xy=screenDelta(d);
@@ -307,24 +340,31 @@ void solve(uint lane){
 
   if((arena[j]&eliteBit)&&!(arena[2048+j]&eliteBit))
    qualifyPair(j,k,xy,player);
-  uint mark=info&31u;
-  uint vote=match(j);
+  // The King's minions can share code 160. Resolve only after the
+  // native quality check and the isolated, sustained affix pair check.
+  // Keep the original tag for matching. Ordinary followers use the
+  // Hell Bovine mask and never occupy a boss or title slot.
+  uint vote=match(j),tag=unitTag(j);
+  if(tag==80u&&!(vote&eliteBit))tag=87u;
+  uint info=actorInfo(tag),mark=info&31u;
   bool elite=vote!=0;
 
   if(!mark&&!elite){
-    regular(xy,getMask(profile(info,vote)));
+    bool observedCow=farm&&tag==87u;
+    if(observedCow)InterlockedOr(COW_HERE,1u);
+    regular(xy,getMask(info)|(observedCow?64u:0u));
     continue;
   }
   uint key=sortKey(mark,elite,(vote&8191u)!=0,d,j);
   // The root lookup has finished; reuse its scratch for the sort.
   uint slot;InterlockedAdd(sortN,1u,slot);
   if(slot<256u){arena[4096+128u+slot]=key;continue;}
-  insertKey(key,player);
+  insertKey(key,player,farm);
  }
  GroupMemoryBarrierWithGroupSync();
  if(sortN>256u){
   // Preserve the previous unbounded candidate path for dense groups.
-  [loop]for(uint v=lane;v<256u;v+=128u)insertKey(arena[4096+128u+v],player);
+  [loop]for(uint v=lane;v<256u;v+=128u)insertKey(arena[4096+128u+v],player,farm);
  }else{
   [loop]for(uint i=lane;i<sortN;i+=128u){
    uint key=arena[4096+128u+i],r=0u;
@@ -332,11 +372,7 @@ void solve(uint lane){
     [unroll]for(uint e=0u;e<16u;e++)r+=uint(q+e<sortN && arena[4096+128u+q+e]<key);
    }
    if(r<32u){picks[r]=key;continue;}
-  if(key!=NIL){
-   uint id=key&2047u,idx=unitOffset(id);
-   uint type=actorInfo(unitTag(id));
-   regular(screenDelta(worldXZ(lights[idx].xyz)-player),getMask(profile(type,match(id))));
-  }
+   fallbackDot(key,player,farm);
   }
  }
  GroupMemoryBarrierWithGroupSync();
@@ -347,6 +383,7 @@ void solve(uint lane){
   picks[lane]=(unitOffset(j)<<16)|j;
  }
  GroupMemoryBarrierWithGroupSync();
+ [branch]if(farm) cowAppend(lane,player);
  [loop]for(uint w=lane;w<896u;w+=128u)arena[2560+w]=0;
  [unroll(4)]for(uint fineIdx=lane;fineIdx<112u;fineIdx+=128u)arena[4096+128u+fineIdx]=0u;
  // Count 15 cells locally. Prefix over 30 lanes, reusing retired spatial hash scratch.
@@ -354,7 +391,7 @@ void solve(uint lane){
  uint total=0;
  if(lane<30){
   [unroll]for(uint c=0;c<15;c++){
-   uint old=tileHeads[base+c];tileHeads[base+c]=total;total+=old;
+   uint old=TILE_HEAD(base+c);TILE_HEAD(base+c)=total;total+=old;
   }
  }
  if(lane<30)arena[2048+480+lane]=total;
@@ -372,7 +409,7 @@ void solve(uint lane){
   uint start=0;
   [loop]for(uint bl=0;bl<lane;bl++)start+=arena[2048+480+bl];
   [unroll]for(uint f=0;f<15;f++){
-   uint sum=start+tileHeads[base+f];tileHeads[base+f]=sum;arena[2048+base+f]=sum;
+   uint sum=start+TILE_HEAD(base+f);TILE_HEAD(base+f)=sum;arena[2048+base+f]=sum;
   }
  }
  GroupMemoryBarrierWithGroupSync();
@@ -381,15 +418,20 @@ void solve(uint lane){
    RESULT(144+856+lane)=cells[512u+lane];
  [loop]for(uint jj=lane;jj<min(nreg,512u);jj+=128u){
   uint e=arena[4096+480+jj];
-  if(nreg<=368u)microRect(.25f*float2(e&4095u,(e>>12)&4095u),float2(8.5f,8.5f));
-  uint cell=((e>>19)&31u)*28+((e>>7)&31u),index;
+  uint2 v=uint2(e&4095u,(e>>12u)&2047u);
+  [branch]if(e>>31u)v=cowCoverage(e,player);
+  if(nreg<=368u)microRect(.25f*float2(v),float2(8.5f,8.5f));
+  uint cell=(v.y>>7u)*28u+(v.x>>7u),index;
+  [branch]if(farm&&COW_TOTAL)cell=cowMapTile(e,player);
   InterlockedAdd(arena[2048+cell],1u,index);storeMap(264+index,e);
+  if(farm)InterlockedXor(RESULT(144+84),cowHash(e,index));
  }
  if(lane<32 && picks[lane&31]!=NIL){
   uint j=picks[lane]&65535u,k=picks[lane]>>16,info=actorInfo(unitTag(j));
   uint vote=match(j);
   uint code=info&31;
-  kinds[lane]=code>=4?code+8:code*3+(vote?2:0);
+  uint count=code&&code<=21u?monsterTitleCells[min(code-1u,20u)]:0u;
+  kinds[lane]=count?(count<<5u)|code:0u;
   points[lane]=screenDelta(worldXZ(lights[k].xyz)-player);
   profiles[lane]=vote|(unitTag(j)<<14)|(j<<21);
  }
@@ -398,7 +440,7 @@ void solve(uint lane){
   // Each packed head has two spare bits for the corresponding elite.
   uint seen=0;
   if(q<32u&&picks[min(q,31u)]!=NIL)seen=(arena[0+picks[min(q,31u)]&2047u]>>28)&3u;
-  storeMap(q,(seen<<30)|tileHeads[a]|(tileHeads[a+1]<<10)|(tileHeads[a+2]<<20));
+  storeMap(q,(seen<<30)|TILE_HEAD(a)|(TILE_HEAD(a+1)<<10)|(TILE_HEAD(a+2)<<20));
  }
  GroupMemoryBarrierWithGroupSync();
  if(lane<32 && picks[lane&31]!=NIL){
@@ -407,23 +449,31 @@ void solve(uint lane){
   uint meta=profiles[lane],info=actorInfo((meta>>14)&127u);
   uint rootId=meta>>21u;
   uint shift=(rootId&7u)*4u;
-  uint names=(accessory[rootId>>3u]>>shift)&15u;
+  uint names=(ACCESSORY(rootId>>3u)>>shift)&15u;
   uint carried=carryState(arena[rootId]);
   // A single owned name survives transient mixtures. Empty names can resolve later.
   if(carried&8u)names=carried&7u;
   if(!(meta&4096u)||(arena[rootId]>>28u&3u)!=3u)names=0u;
-  spans[lane]=names;
+  TITLE_NAMES(lane)=names;
   uint span=halfWord(info,meta&16383u,names);
   float hw=float(span*4u)+1.f;
-  float ex=max(kind>=3u?170.f:17.f,hw+max(0.f,abs(xy.x)+hw-449.f));
-  float up=kind>=3u?45.f:span?49.f:15.f;
+  // High bits keep the conservative affix half-width for the placement pass.
+  placements[lane]=span<<3u;
+  // The UI can inset a title by its radius plus a partial marker at 150%.
+  // Include the alternate elite row above the strip (-64 +/- 18).
+  float radius=titleRadius(kind);
+  float inset=min(radius+17.f,max(0.f,abs(xy.x)+radius-300.f));
+  float reach=kind?radius+inset+1.f:17.f;
+  float ex=max(reach,hw+max(0.f,abs(xy.x)+hw-449.f));
+  float up=kind?(span?83.f:52.f):span?49.f:15.f;
   if(nreg<=368u){
    float2 p=xy+float2(448,256);
-   microRect(p,kind>=3u?float2(171.,46.):float2(17.,15.));
+   microRect(p,float2(reach,kind?52.f:15.f));
+   if(kind&&span)microRect(p-float2(0.,64.),float2(reach,19.));
    if(span)microRect(p-float2(0.,31.5),float2(ex,17.5));
   }
   int2 l=clamp(int2(floor((xy-float2(ex,up)+float2(448,256))/64.)),int2(0,0),int2(13,7));
-  int2 r=clamp(int2(floor((xy+float2(ex,kind>=3?44.:15.)+float2(448,256))/64.)),int2(0,0),int2(13,7));
+  int2 r=clamp(int2(floor((xy+float2(ex,kind?52.:15.)+float2(448,256))/64.)),int2(0,0),int2(13,7));
   [loop]for(int y=l.y;y<=r.y;y++)[loop]for(int x=l.x;x<=r.x;x++){
    InterlockedOr(specials[14*y+x],1u<<lane);
    uint idx=(14*y+x)*2;
@@ -439,47 +489,67 @@ void solve(uint lane){
  if(lane<32 && picks[lane&31]!=NIL){
   uint2 uv=uint2(round((points[lane]+float2(448,256))*4.));
   saveAffixes(lane,uv,player);
-  if(kinds[lane]<3u)RESULT(160+lane)=uv.x|(uv.y<<12)|(spans[lane]<<24);
+  if(farm){
+   uint e=cowSpecial(uv.x|(uv.y<<12u),(profiles[lane]>>14u)&127u);
+   if(e){
+    InterlockedOr(COW_HERE,1u);
+    InterlockedXor(RESULT(144+84),cowHash(e,520u+lane));
+   }
+  }
+  if(!kinds[lane])RESULT(160+lane)=uv.x|(uv.y<<12)|(TITLE_NAMES(lane)<<24);
  }
  GroupMemoryBarrierWithGroupSync();
  if(lane)return;
+ if(farm)cowCommit(player);
  uint cnt=0;
  [loop]for(uint a=0;a<32;a++){
   if(picks[a]==NIL)break;
-  cnt++;if(kinds[a]<3u)continue;
+  cnt++;if(!kinds[a])continue;
   uint kind=kinds[a],place=0;
   float2 xy=points[a];
-  if(kind>=3){
-   bool up=xy.y> -224.,down=xy.y<224.;
-   float width=kind>=12?64.:(kind<=5?43.:22.);
+  {
+   uint title=kind&31u;
+   bool elite=(profiles[a]&16383u)!=0u;
+   bool up=xy.y>(elite?-222.:-205.),down=elite||xy.y<205.;
+   float width=titleRadius(kind),center=titleCenter(xy.x,width);
    // Group captions use the outermost member, not the one closest to the player.
-   if(kind<12){
+   if(title<=3u&&!elite){
     [loop]for(uint h=0;h<32;h++){
      if(picks[h]==NIL)break;
      float2 dv=points[h]-xy;
-     if(kinds[h]/3==kind/3&&abs(dv.x)<width+20&&abs(dv.y)<36.&&
-        (xy.y>=0?dv.y>0:dv.y<0)&&abs(points[h].y)<224.){up=false;down=false;break;}
+     if(kinds[h]==kind&&abs(dv.x)<width+20&&abs(dv.y)<36.&&
+        (xy.y>=0?dv.y>0:dv.y<0)&&abs(points[h].y)<205.){up=false;down=false;break;}
     }
    }
+   // An unnamed or later-ranked elite can still cover this title. Include
+   // every live strip and marker, but only already placed captions.
+   float2 rows=float2(elite?-64.f:-33.f,33.f);
    [loop]for(uint b=0;b<32;b++){
-    if(b>=a)break;
-    if(!placements[b])continue;
+    if(picks[b]==NIL||(!up&&!down))break;
+    if(b==a)continue;
+    float2 v=xy-points[b],dy=v.y+rows;
+    uint record=placements[b],other=record&7u;
+    float strip=float(record>>3u)*4.f+1.f;
+    bool2 clear=true;
+    if(abs(center-points[b].x)<width+17.f)clear=abs(dy)>=33.f;
+    if(record>=8u&&abs(center-points[b].x)<width+strip+max(0.f,abs(points[b].x)+strip-449.f))
+      clear=and(clear,abs(dy+29.f)>=33.f);
+    up=up&&clear.x;down=down&&clear.y;
+    if(!other)continue;
     uint bb=kinds[b];
-    float2 v=xy-points[b];
-    float ww=bb>=12?64.:(bb<=5?43.:22.);
-    if(abs(v.x)>width+ww+3)continue;
-    if(kind<12 && kind/3==bb/3&&abs(v.y)<39.){up=down=false;break;}
-    float other=placements[b]==2u?26.f:-26.f;
-    up=up&&abs(v.y-26.f-other)>=27.;
-    down=down&&abs(v.y+26.-other)>=27.;
+    float ww=titleRadius(bb);
+    if(abs(center-titleCenter(points[b].x,ww))>width+ww+3)continue;
+    if(!elite&&title<=3u&&kind==bb&&abs(v.y)<39.){up=down=false;break;}
+    bool2 apart=abs(dy-titleRow(other))>=37.f;
+    up=up&&apart.x;down=down&&apart.y;
    }
-   place=down?2:up?1:0;
-   if(profiles[a]&16383u)place=kind>=12?2u:0u;
-   if(kind>=12&&!place)place=xy.y>0?1:2;
+   place=down?2u:up?(elite?3u:1u):0u;
+   if(elite&&!place)place=2u;
+   if(title>=4u&&!place)place=xy.y>0?1:2;
   }
-  placements[a]=place;
+  placements[a]|=place;
   uint2 uv=uint2(round((xy+float2(448,256))*4.));
-  RESULT(160+a)=uv.x|(uv.y<<12)|(spans[a]<<24)|(place<<29);
+  RESULT(160+a)=uv.x|(uv.y<<12)|(TITLE_NAMES(a)<<24)|(place<<29);
 
  }
  RESULT(144)=min(nreg,512u);
@@ -490,3 +560,6 @@ void solve(uint lane){
  RESULT(255)=0x4d570400u+GRADE;
 }
 #undef RESULT
+#undef TILE_HEAD
+#undef ACCESSORY
+#undef TITLE_NAMES

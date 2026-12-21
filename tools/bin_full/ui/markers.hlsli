@@ -1,14 +1,19 @@
-static const uint quickActors[87]={8388608u,813826048u,277086208u,545783808u,814227456u,277610496u,9437184u,814759936u,815284224u,10485760u,815800320u,815824896u,10616832u,279183360u,12582912u,549519360u,817955840u,818020352u,818479104u,282066944u,819003392u,819986432u,820051968u,25296896u,25690112u,27262976u,27295744u,27262976u,293601280u,293732352u,294125568u,294649856u,295698432u,297795584u,562036736u,562561024u,562569216u,563085312u,831537152u,832569344u,832602112u,834666496u,864550912u,596639744u,866123776u,898105344u,898170880u,901840896u,905773056u,931135488u,931659776u,932184064u,933232640u,966787072u,817889281u,814743554u,814759938u,818954242u,813826051u,814219267u,814743555u,815792131u,25165828u,29360132u,25165829u,25165830u,30408710u,25165831u,25690119u,25165832u,27262984u,8388617u,10485769u,25165834u,817889291u,276824076u,8388621u,8388622u,830472207u,830472208u,813694993u,25165842u,814219283u,8921235u,814743572u,9453844u,815792149u};
-uint actorInfo(uint k){return k<87u?quickActors[min(k,86u)]:0u;}
+static const uint quickActors[88]={8388608u,813826048u,277086208u,545783808u,814227456u,277610496u,9437184u,814759936u,815284224u,10485760u,815800320u,815824896u,10616832u,279183360u,12582912u,549519360u,817955840u,818020352u,818479104u,282066944u,819003392u,819986432u,820051968u,25296896u,25690112u,27262976u,27295744u,27262976u,293601280u,293732352u,294125568u,294649856u,295698432u,297795584u,562036736u,562561024u,562569216u,563085312u,831537152u,832569344u,832602112u,834666496u,864550912u,596639744u,866123776u,898105344u,898170880u,901840896u,905773056u,931135488u,931659776u,932184064u,933232640u,966787072u,817889281u,814743554u,814759938u,818954242u,813826051u,814219267u,814743555u,815792131u,25165828u,29360132u,25165829u,25165830u,30408710u,25165831u,25690119u,25165832u,27262984u,8388617u,10485769u,25165834u,817889291u,276824076u,8388621u,8388622u,830472207u,830472208u,813694993u,25165842u,814219283u,8921235u,814743572u,9453844u,815792149u,8388608u};
+uint actorInfo(uint k){return k<88u?quickActors[min(k,87u)]:0u;}
 
-cbuffer Artwork:register(b7){uint4 prismRows[3723];}
-static const uint PRISM_COUNT=3723u;
-static const uint PRISM_LENGTH3=3678752u;
-static const uint PRISM_LENGTH4=479442u;
-static const uint PRISM_LENGTH6=2048u;
-static const uint GOLD16=502u;
-static const uint GOLD20=516u;
-static const uint GOLD22=534u;
+// All map zooms scale the coordinates, never the underlying glyph lattice.
+static const uint GLYPH_SIDE=24u;
+#ifndef COW_CACHE
+#define COW_CACHE 1
+#define COW_SCALE 1.0
+#define COW_TINT float4(.7607843,.5647059,1.,.75)
+#endif
+#ifndef GLYPH_COUNT
+#define GLYPH_COUNT 45
+#endif
+static const uint EXTRA_GLYPH=GLYPH_COUNT-8u;
+static const uint PRISM_COUNT=408u+GLYPH_COUNT*(1u+GLYPH_SIDE*GLYPH_SIDE/32u);
+cbuffer Artwork:register(b7){uint4 prismRows[PRISM_COUNT];}
 
 // Baked RGB values are preconditioned for the particle pass, with straight alpha.
 float4 prismPixel(uint row,uint x){
@@ -17,7 +22,7 @@ float4 prismPixel(uint row,uint x){
  uint packed=x<8u?v.x:x<16u?v.y:v.z;
  uint q=(packed>>((x&7u)*4u))&15u;
  if(q==0u)return 0;
- if((row>=336u&&row<360u)||row>=502u){
+ if(row>=336u&&row<360u){
   if(q<=8u)return float4(.009,.012,.026,q<4u?.25f*float(q):q==8u?.64f:1.f);
  }
  float3 dark=float3(4.f,5.f,10.f)*(1.f/255.f);
@@ -43,20 +48,39 @@ bool prismInRange(float2 d,float rootX){
  // Bitwise checks reject infinities, NaNs and coordinates too large for integer conversion.
  return all((asuint(float3(d,rootX))&0x7fffffffu)<=asuint(float3(512.f,128.f,8192.f)));
 }
-float density(){return 1.f;}
-uint sizeOfType(float scale){return scale<.59f?14u:scale<.72f?16u:scale<.92f?18u:24u;}
 // Four-bit coverage. A glyph may have several colours. No runtime neighbour taps.
-float4 hinted(uint glyph,uint n,uint x,uint y){
- if(glyph>=94u||x>=n||y>=n)return 0;
- uint2 map=prismRows[408u+min(glyph,93u)].xy;
- uint offset=n==14u?0u:n==16u?196u:n==18u?452u:776u;
- uint sub=map.x+offset+y*n+x;
+uint glyphCode(uint sub){
  uint4 z=prismRows[min(sub>>5u,PRISM_COUNT-1u)];
  uint v=(sub&16u)?((sub&8u)?z.w:z.z):((sub&8u)?z.y:z.x);
- uint code=(v>>(4u*(sub&7u)))&15u;
+ return (v>>(4u*(sub&7u)))&15u;
+}
+#ifdef CUSTOM_UI
+float hdSample(uint glyph,int2 p){
+ uint index=glyph*2304u+uint(clamp(p.y,0,47))*48u+uint(clamp(p.x,0,47));
+ uint packed=uint(round(unitsFont(896u*600u-GLYPH_COUNT*1152u+(index>>1))*255.));
+ return float((packed>>((index&1u)*4u))&15u);
+}
+float hdCoverage(uint glyph,float2 local){
+ float2 uv=local*2.-.5;
+ int2 p=int2(floor(uv));
+ float2 f=frac(uv);
+ return lerp(lerp(hdSample(glyph,p),hdSample(glyph,p+int2(1,0)),f.x),
+             lerp(hdSample(glyph,p+int2(0,1)),hdSample(glyph,p+1),f.x),f.y);
+}
+#endif
+float4 lineInk(uint glyph,uint n,uint x,uint y,float2 subpixel,float3 overrideHue){
+ if(glyph>=GLYPH_COUNT||x>=n||y>=n)return 0;
+ uint2 map=prismRows[408u+min(glyph,GLYPH_COUNT-1u)].xy;
+ uint code=glyphCode(map.x+y*n+x);
  uint hue=map.y;
  float3 tint=float3(hue&255u,(hue>>8)&255u,(hue>>16)&255u)*(1.f/255.f);
- float3 face=tint;
+ float3 face=overrideHue.x<0.f?tint:overrideHue;
+ #ifdef CUSTOM_UI
+ [branch]if(mapPixelsPerUnit.y>1.22){
+  float a=hdCoverage(glyph,float2(x,y)+subpixel);
+  return float4(lerp(float3(.001,.002,.004),face,saturate((a-1.)/13.)),saturate(a));
+ }
+ #endif
  float3 ink=lerp(float3(.001f,.002f,.004f),face,saturate((float(code)-1.f)/13.f));
  return code==15u?float4(.011,.014,.027,.70):float4(ink,code==0u?0.f:1.f);
 }
@@ -74,9 +98,12 @@ float4 textPlate(float4 glyph,float2 local,float2 extent){
 // Layout in internal pixels. A single snapped origin keeps all three columns together.
 float4 prismLine(float2 d,float rootX,uint family,uint flags,bool demon,uint aura){
  if(!prismInRange(d,rootX)||d.y< -48.f||d.y> -15.f)return 0;
- float scale=density();
- uint n=sizeOfType(scale);
- int y=int(floor(d.y*scale+.005f))+int(round(scale*17.f))+int(n);
+ #ifdef SCALED_CONTENT
+ // Shrink inside the original coverage mask, about the strip centre (-41..-17).
+ d.y=d.y/CONTENT_SCALE+29.f*(1.f/CONTENT_SCALE-1.f);
+ #endif
+ uint n=GLYPH_SIDE;
+ int y=int(floor(d.y+.005f))+17+int(n);
  if(y< -2||y>=int(n)+2)return 0;
  uint mid=(flags&7u)|(prismElements((flags>>3)&7u)<<3);
  uint top=((flags>>6)&3u)|(prismElements((flags>>8)&15u)<<2);
@@ -86,62 +113,73 @@ float4 prismLine(float2 d,float rootX,uint family,uint flags,bool demon,uint aur
  uint first=title+(hasAura?2u*sep+names:0u);
  uint mw=max(1u,countbits(mid))*n;
  uint iw=max(1u,countbits(top))*n;
- // No phantom cell or leading divider when neither a type nor a named aura is present.
- uint middle=first+(first!=0u?sep:0u);
- uint width=middle+mw+sep+iw;
- float hw=.5f*float(width),bound=449.f*scale;
- float origin=clamp(rootX*scale,hw-bound,bound-hw);
- float u=d.x*scale+rootX*scale-origin+hw;
+ // A single empty side provides context. A pair of placeholders does
+ // not. Keep a real family or named aura on its own, with no divider.
+ if(!(mid|top)){mw=0u;iw=0u;}
+ uint middle=first+(first!=0u&&(mw+iw)>0u?sep:0u);
+ uint divider=(mw&&iw)?sep:0u;
+ uint width=middle+mw+divider+iw;
+ if(!width)return 0;
+ float hw=.5f*float(width),bound=449.f;
+ float origin=clamp(rootX,hw-bound,bound-hw);
+ float u=ART_LOCAL(d.x+rootX-origin)+hw;
  float2 local=float2(floor(u)+.5,y+.5);
  if(u<0.f||u>=float(width)||y<0||y>=int(n))
   return textPlate(0,local,float2(width,n));
  uint x=uint(floor(u)),glyph;
- if(x<title)glyph=family>0u&&family<=4u?10u+family:86u;
- else if(hasAura&&x<title+sep){glyph=90u;x-=title;}
- else if(hasAura&&x<title+sep+names){x-=title+sep; glyph=87u+prismRank(aura,x/n); x%=n;}
- else if(x<first){glyph=91u;x-=title+sep+names;}
+ if(x<title)glyph=family>0u&&family<=4u?10u+family:EXTRA_GLYPH;
+ else if(hasAura&&x<title+sep){glyph=EXTRA_GLYPH+4u;x-=title;}
+ else if(hasAura&&x<title+sep+names){x-=title+sep; glyph=EXTRA_GLYPH+1u+prismRank(aura,x/n); x%=n;}
+ else if(x<first){glyph=EXTRA_GLYPH+5u;x-=title+sep+names;}
  else if(x<middle){glyph=15u;x-=first;}
  else if(x<middle+mw){
    x-=middle;
    uint k=prismRank(mid,x/n);
-   glyph=mid==0u?93u:k<3u?k:2u+k;
+   glyph=mid==0u?EXTRA_GLYPH+7u:k<3u?k:2u+k;
    x%=n;
- }else if(x<middle+mw+sep){glyph=15u;x-=middle+mw;}
+ }else if(x<middle+mw+divider){glyph=15u;x-=middle+mw;}
  else{
-   x-=middle+mw+sep;
-   glyph=top==0u?93u:3u+prismRank(top,x/n);
+   x-=middle+mw+divider;
+   glyph=top==0u?EXTRA_GLYPH+7u:3u+prismRank(top,x/n);
    x%=n;
  }
- return textPlate(hinted(glyph,n,x,uint(y)),local,float2(width,n));
+ float3 overrideHue=-1.;
+ return textPlate(lineInk(glyph,n,x,uint(y),frac(float2(u,d.y+.005)),overrideHue),local,float2(width,n));
 }
 float4 prismTitle(float2 d,float rootX,uint title){
  if(!prismInRange(d,rootX)||title==0u||title>=22u)return 0;
- float scale=density();
- uint n=sizeOfType(scale);
- float y=d.y*scale+float(n)*.5f;
- if(y< -2.f||y>=float(n)+2.f)return 0;
- #ifdef CUSTOM_UI
+ uint n=GLYPH_SIDE;
+ float y=ART_LOCAL(d.y)+float(n)*.5f;
+ if(y< -6.f||y>=float(n)+6.f)return 0;
  // FXC can fold the prefix mask to UBFE with the packed actor as its
  // width. Glyph descriptors carry the first glyph and count explicitly.
- uint2 titleRange=prismRows[408u+title].zw;
- uint cells=titleRange.y;
- #else
- uint bit=1u<<(title&31u);
- uint cells=2u+uint((PRISM_LENGTH3&bit)!=0u)+2u*uint((PRISM_LENGTH4&bit)!=0u)+4u*uint((PRISM_LENGTH6&bit)!=0u);
+ uint4 desc=prismRows[408u+title];
+ uint cells=desc.w;
+ if(!cells)return 0;
+ float hw=float(n*cells)*.5f,bound=442.f;
+ #ifdef MAP_SCALE
+ // The atlas guard runs before projection scaling. Clamp a visible anchor
+ // to its scaled window, including the full six-pixel braid on both sides.
+ bound=min(448.f,450.f/MAP_SCALE)-6.f;
  #endif
- float hw=float(n*cells)*.5f,bound=449.f*scale;
- float center=clamp(rootX*scale,hw-bound,bound-hw);
- float u=d.x*scale+(rootX*scale-center)+hw;
+ float center=clamp(rootX,hw-bound,bound-hw);
+ float u=ART_LOCAL(d.x+(rootX-center))+hw;
  float2 local=floor(float2(u,y))+.5;
- if(u<0.f||u>=2.f*hw||y<0.f||y>=float(n))return textPlate(0,local,float2(hw*2,n));
- #ifdef CUSTOM_UI
- uint g=titleRange.x-16u;
- #else
- uint prior=bit-1u;
- uint g=2u*(title-1u)+countbits(PRISM_LENGTH3&prior)+2u*countbits(PRISM_LENGTH4&prior)+4u*countbits(PRISM_LENGTH6&prior);
- #endif
+ if(u<0.f||u>=2.f*hw||y<0.f||y>=float(n)){
+  // Reflect a single tile at all corners. The two woven strands repeat
+  // twice per cell without a new texture or time-dependent effects.
+  [branch]if((desc.y>>24u)!=0u && u>=-6.f && u<2.f*hw+6.f){
+   float2 extent=float2(hw,12.);
+   uint2 edge=uint2(extent+6.-abs(local-extent));
+   edge.x=edge.x<6u?edge.x:6u+(edge.x-6u)%12u;
+   uint first=(408u+GLYPH_COUNT)*32u+(EXTRA_GLYPH-1u)*576u;
+   uint q=glyphCode(first+edge.y*24u+edge.x);
+   if(q)return float4(saturate((float(q)*float3(24,27,15)-float3(0,240,150))/255.),1.);
+  }
+  return textPlate(0,local,float2(hw*2,n));
+ }
  uint x=uint(floor(u)),token=x/n;
- return textPlate(hinted(16u+g+token,n,x-token*n,uint(floor(y))),local,float2(hw*2,n));
+ return textPlate(lineInk(desc.z+token,n,x-token*n,uint(floor(y)),frac(float2(u,y)),-1.),local,float2(hw*2,n));
 }
 
 // Apply once to marker ink only. Keep coverage and the underlying game UI intact.
@@ -149,12 +187,13 @@ float4 markerColor(float4 ink){
  return float4(saturate(ink.rgb*.965f+.036f),ink.a);
 }
 static const float dotSearch2=72.25f; // includes pixel snap and rim
-float4 fixedMarker(float2 d,uint unused){
- float scale=density();
- float2 p=scale>=.92f?floor(d+.004f)+.5f:d*scale;
+float4 fixedMarker(float2 d){
+ float2 p=floor(d+.004f)+.5f;
+ #ifdef CUSTOM_UI
+ if(mapPixelsPerUnit.y>1.22)p=d;
+ #endif
  float r=length(p);
- float scaleDot=max(scale,.57f);
- float4 fade=saturate(r+.5f-scaleDot*float4(2.48f,3.08f,4.64f,6.5f));
+ float4 fade=saturate(r+.5f-float4(2.48f,3.08f,4.64f,6.5f));
  float3 c=lerp(float3(0.,1.,1.),float3(1.,.81,0.),fade.x);
  c=lerp(c,float3(1.,0.,0.),fade.y);
  c=lerp(c,float3(.004,0.,1.),fade.z);
@@ -177,15 +216,15 @@ float4 circle(float2 d,uint m){
  d/=1.0000;
  #endif
  uint id=liveTint(m);
- if(!id)return fixedMarker(d,0u);
- float scale=density();
+ if(!id)return fixedMarker(d);
  float4 result=0;
  // Separate each core from the navy outline with the baked darker tint of its own hue.
- float2 pos=scale>=.92f?floor(d+.004f)+.5f:d*scale;
+ float2 pos=floor(d+.004f)+.5f;
+ #ifdef CUSTOM_UI
+ if(mapPixelsPerUnit.y>1.22)pos=d;
+ #endif
  float r=length(pos);
- float center=max(2.04f,3.92f*scale);
- float sep=max(.85f,1.04f*scale);
- float edge=max(3.03f,5.28f*scale)+1.36f;
+ float center=3.92f,sep=1.04f,edge=5.28f+1.36f;
  float face=saturate(center+.5f-r);
  float rim=saturate((r-center-sep)*1.16f+.5f);
  uint hue=prismRows[id*24u].w;
@@ -197,24 +236,48 @@ float4 circle(float2 d,uint m){
  return result;
 }
 float4 crown(float2 d){
- float s=density();
+ #ifdef CUSTOM_UI
  float4 result=0;
- [branch]if(s>=.92f)result=prismSprite(14u,int2(floor(d+.004f)));
- else{
- int2 p=int2(floor(d*s+.005f));
- int h=s<.59f?7:s<.72f?9:10;
- int x=max(p.x,-p.x-1);
- if(x<=h&&p.y>= -h&&p.y<h)result=prismPixel((h==7?GOLD16:h==9?GOLD20:GOLD22)+uint(p.y+h),uint(x));
- }
+ [branch]if(mapPixelsPerUnit.y>1.22){
+  int2 p=int2(floor(d-.5));
+  float2 f=smoothstep(.15,.85,frac(d-.5));
+  float4 a=prismSprite(14u,p),b=prismSprite(14u,p+int2(1,0));
+  float4 c=prismSprite(14u,p+int2(0,1)),e=prismSprite(14u,p+1);
+  a.rgb*=a.a;b.rgb*=b.a;c.rgb*=c.a;e.rgb*=e.a;
+  float4 ink=lerp(lerp(a,b,f.x),lerp(c,e,f.x),f.y);
+  result=float4(ink.rgb/max(ink.a,.0001),ink.w);
+ }else result=prismSprite(14u,int2(floor(d+.004f)));
  return result;
+ #else
+ return prismSprite(14u,int2(floor(d+.004f)));
+ #endif
+}
+// Preserve the normal red boss core. Only the qualified Cow King has
+// the two outward gold horns. These fit the existing marker footprint.
+float4 cowKingIcon(float2 d){
+ float4 core=prismSprite(16u,int2(floor(d+.004f)));
+ float2 p=float2(abs(d.x),-d.y);
+ float2 v=p-float2(6.,2.5);
+ float t=saturate(dot(v,float2(5.,2.))/29.);
+ float a=length(v-t*float2(5.,2.))-lerp(1.55,1.25,t);
+ v=p-float2(11.,4.5);
+ float u=saturate(dot(v,float2(1.,5.))/26.);
+ float b=length(v-u*float2(1.,5.))-lerp(1.25,.30,u);
+ float edge=min(a,b);
+ if(edge>=1.25)return core;
+ float3 gold=lerp(float3(1.,.49,.025),float3(1.,.95,.46),saturate((p.y-2.)*.17));
+ float3 ink=lerp(float3(.02,.008,.003),gold,saturate(.58-edge));
+ return float4(lerp(core.rgb,ink,saturate(1.25-edge)),max(core.a,saturate(1.25-edge)));
 }
 float4 body(float2 d,uint type,uint m,bool marked){
  float4 result=0;
  #ifdef CUSTOM_UI
+ if(type>=4u)d/=BOSS_SCALE;
  [branch]if(type<4u&&marked)result=crown(d);
  #else
  [branch]if(type<4u&&marked)result=crown(d/1.0000);
  #endif
+ else if(type==17u)result=cowKingIcon(d);
  else if(!type)result=circle(d,m);
  #if FIXED_MARKER
  else if(type<4u)result=circle(d,0u);
@@ -237,19 +300,19 @@ float4 lettering(float2 d,float x,uint info,uint flags){
 uint mapWord(uint i){return gridWord(112+i);}
 #define RECORD(i) gridWord((i)-144)
 uint head(uint j){return (mapWord(j/3)>>((j%3)*10))&1023;}
-float4 drawMap(float2 px){
- uint total=RECORD(144),special=RECORD(145);
- if(total>512||special>32)return 0;
+float4 drawMap(float2 px,float2 frameCenter,float2 frameExtent,uint total,uint special){
+ if(total>512u||special>32u)return 0;
  float2 canvas=px+float2(448,256);
- uint2 cell=(uint2)clamp(canvas,0.,float2(895.,511.));
+ float2 lookupPx=dotCell(px);
+ uint2 cell=(uint2)lookupPx;
  uint covered=(cell.x>>5)+28u*(cell.y>>6);
- bool hot=(RECORD(153+(covered>>5))&(1u<<(covered&31)))!=0;
+ bool hot=gridBit(9u+(covered>>5),covered&31u);
  [branch]if(!total&&!special)return 0;
  [branch]if(RECORD(146)==0x505216u){
-  if(!(mapWord(632u+(cell.x>>3u))&(1u<<(cell.y>>4u))))return 0;
+  if(!gridBit(744u+(cell.x>>3u),cell.y>>4u))return 0;
  }else [branch]if(!hot){
   if(!special)return 0;
-  if((mapWord(776u+(covered>>5))&(1u<<(covered&31)))==0)return 0;
+  if(!gridBit(888u+(covered>>5u),covered&31u))return 0;
  }
  float4 label=0;
  [branch]if(special){
@@ -264,37 +327,104 @@ float4 drawMap(float2 px){
    bool onMark=all(abs(d)<float2(16.2,14.2));
    float hw=258.f;
    bool onLine=!CROWN_ONLY&&(abs(d.x)<=hw+max(0.f,abs(xy.x)+hw-449.f))&&(d.y>=-48.&&d.y<=-15.);
-   if(!onMark&&!onLine&&(!where||abs(abs(d.y)-26.)>15.1))continue;
+   if(!onMark&&!onLine&&(!where||d.y< -82.1||d.y>51.1))continue;
    uint extra=RECORD(192+slot);
    uint flags=(extra&16383u)|((mapWord(slot)>>30)<<14),info=actorInfo((extra>>14)&127u),type=info&31u;
    flags|=span<<16;
    bool activeGold=(flags&16383u)!=0u;
    if(onMark && (type>=4u?SHOW_BOSS:(activeGold?SHOW_CROWN:SHOW_DOT))){
-    float4 c=body(d,type,(info>>17)&63u,activeGold);if(c.w)return c;
+    float4 c=body(ART_LOCAL(d),type,(info>>17)&63u,activeGold);if(c.w)return c;
    }
    [branch]if(activeGold&&onLine&&SHOW_LINE){
     float4 ink=lettering(d,xy.x,info,flags);if(ink.w>0)return ink;
    }
-   if(SHOW_NAMES&&(type>=4u?BOSS_NAMES:DANGER_NAMES)&&where&&type&&!label.w&&(!activeGold||type>=4u)){
-    float2 z=d-float2(0,where==1u?-26.:26.);
-    if(all(abs(z)<=float2(210.,15.1)))label=caption(z,xy.x,type);
+   if(SHOW_NAMES&&(type>=4u?BOSS_NAMES:DANGER_NAMES)&&where&&type&&!label.w){
+    float row=where==2u?33.f:where==3u?-64.f:-33.f;
+    #ifdef MAP_SCALE
+    // A zoomed-in marker may fit while its caption falls off the quad.
+    // Flip only the title, keeping the affix strip and marker untouched.
+    if(any(abs(xy)>=float2(452.,305.)/MAP_SCALE+float2(16.2,14.2)))continue;
+    float limit=304.f/MAP_SCALE-18.f;
+    if(xy.y+row>limit)row=activeGold?-64.f:-33.f;
+    if(xy.y+row< -limit)row=33.f;
+    #endif
+    float2 z=d-float2(0,row);
+    if(all(abs(z)<=float2(175.,18.1)))label=caption(z,xy.x,type);
    }
   }
  }
  if(label.w>0.)return label;
  float best=dotSearch2;float2 delta=0;uint mask=0;
- [branch]if(hot&&total){
-  int2 a=max(0,int2(floor((canvas-8.5f)/32.f)));
-  int2 b=min(int2(27,15),int2(floor((canvas+8.5f)/32.f)));
+ #if COW_CACHE
+ // Check N once, after live markers have had priority. Keep separate
+ // coverage so an invalid old batch cannot obscure an overlapping new one.
+ float4 early=0,late=0;
+ uint batches=0u;
+ #endif
+ #if COW_CACHE
+ float2 cowHero=0;
+ #endif
+ [branch]if(total&&hot){
+  float reach=8.5f;
+  #if COW_CACHE
+  // M82 bit 16 selects a fixed isometric index for the entire visit's
+  // mixed packet. Translate the pixel into that space once, before lookup.
+  [branch]if(gridBit(82u,16u)){
+   cowHero=asfloat(uint2(gridWord(4u),gridWord(5u)))-float2(50000.,11480.);
+   float2 mapOrigin=float2(cowHero.x-cowHero.y,cowHero.x+cowHero.y-800.)*float2(.4,.2);
+   lookupPx=clamp(float2(448,256)+mapOrigin+px*.25,0.,float2(895.75,511.75));
+   reach=2.25; // 8.5/4 plus projection rounding
+  }
+  #endif
+  int2 a=max(0,int2(floor((lookupPx-reach)/32.f)));
+  int2 b=min(int2(27,15),int2(floor((lookupPx+reach)/32.f)));
   [loop]for(int y=a.y;y<=b.y&&a.x<=b.x;y++){
    uint j=head(uint(y*28+a.x)),end=min(total,head(uint(y*28+b.x+1)));
    [loop]for(;j<end;j++){
-    uint e=mapWord(264u+j);
-    float2 d=canvas-.25*float2(e&4095u,(e>>12)&4095u);
-    considerDot(d,e>>24,best,delta,mask);
+    uint e;
+    [branch]if(p3UseGrid)e=p3Grid(376u+j);
+    else e=p3FastWord(1u,376u+j);
+    float2 d=canvas-.25*float2(e&4095u,(e>>12)&2047u);
+    [branch]if(e>>31u){
+     #if COW_CACHE
+     float2 gap=float2(e&16383u,(e>>14u)&16383u)/16.-cowHero;
+     float2 center=.25*round(float2(gap.x-gap.y,(gap.x+gap.y)*.5)*6.4);
+     d=px-center;
+     float scale=clamp(COW_SCALE,.5f,1.5f)*CONTENT_SCALE;
+     // Test the whole ring against the sprite, never individual pixels.
+     // Round away derivative noise at the last texel of a frame.
+     float2 room=round((frameExtent-abs(center-frameCenter))*4.)*.25;
+     if(any(room<1.f+5.25f*scale))continue;
+     float alpha=saturate(.5f+.85f*scale-abs(length(d)-4.4f*scale));
+     if(alpha>0.f){
+      uint batch=(e>>28u)&7u;
+      batches|=1u<<batch;
+      float4 a=alpha*float4((batch&3u)==uint4(0,1,2,3));
+      if(batch<4u)early=max(early,a);else late=max(late,a);
+     }
+     #endif
+     continue;
+    }
+    if(SHOW_DOT)considerDot(d,(e>>24)&63u,best,delta,mask);
    }
   }
  }
+ #ifdef SCALED_CONTENT
+ delta/=CONTENT_SCALE;
+ #endif
  if(best<dotSearch2)return circle(delta,mask);
+ #if COW_CACHE
+ [branch]if(batches){
+  uint stamp,run=confirmedCowRun(stamp);
+  float ring=0.f;
+  [loop]while(batches&&run){
+   uint k=firstbitlow(batches);batches&=batches-1u;
+   uint word=k==0u?83u:k==1u?86u:k<6u?103u+k:k==6u?110u:262u;
+   uint age=stamp-gridWord(word);
+   if(age&&age<=run)ring=max(ring,k<4u?early[k&3u]:late[k&3u]);
+  }
+  if(ring>0.f)return COW_TINT*float4(1,1,1,ring);
+ }
+ #endif
  return 0;
 }

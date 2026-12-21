@@ -6,7 +6,8 @@ import subprocess
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
-from . import build, lighting, portable
+from tools.pixel.compute import build
+from . import lighting, portable
 
 
 def layout_template(ir, sizes):
@@ -19,6 +20,18 @@ def layout_template(ir, sizes):
     )
     lighting.require(n == 1 and ir.count(sizes) == 1, "BIN layout constants changed")
     return ir.replace(sizes, portable.SIZES)
+
+
+def monster_template(ir):
+    sizes = b", ".join(f"i32 {n}".encode() for n in ([6, 5, 4, 3, 2, 1]*3 + [4, 5, 6]))
+    ir, n = re.subn(
+        rb"call i32 @dx\.op\.binary\.i32\(i32 40, i32 %\d+, i32 877733907\)",
+        b"add i32 0, " + portable.COW, ir,
+    )
+    # One switch per solver. BIN also checks its empty front list.
+    lighting.require(n in (1, 2) and ir.count(sizes) == 1 and b"877733907" not in ir,
+                     "Monster template constants changed")
+    return ir.replace(sizes, portable.TITLES)
 
 
 def navigation_grid(stock, native, sdk, assembler, work):
@@ -43,12 +56,12 @@ def bundle(z, native, assembler, work, sdk=build.core.SDK):
     sdk, assembler, native, work = (Path(p).resolve() for p in (sdk, assembler, native, work))
     lighting.checked(assembler, build.core.FROZEN["shader_tool.exe"])
     work.mkdir(parents=True, exist_ok=True)
-    sizes = portable.caption_table((build.HERE / "nav/widths.hlsli").read_text())
+    sizes = portable.caption_table((build.HERE.parent / "assets/zhCN/widths.hlsli").read_text())
     z.writestr("bin_sizes", sizes)
     result = {}
     with (
         TemporaryDirectory(dir=work) as folder,
-        ZipFile(build.HERE.parent / "assets/lighting.zip") as filters,
+        ZipFile(Path(__file__).resolve().parent.parent / "assets/lighting.zip") as filters,
     ):
         tmp = Path(folder)
         for stage, key in (("bin", portable.BIN), ("grid", portable.GRID)):
@@ -59,11 +72,17 @@ def bundle(z, native, assembler, work, sdk=build.core.SDK):
             ir = lighting.checked(path, digest).decode().replace("\r", "")
             args = stage, stock, ir, sdk, assembler, tmp
             result[key] = bytes(build.compile_stage(*args)[0])
+            for language in ("enUS", "koKR"):
+                code = build.compile_stage(*args, language=language)[0]
+                z.writestr(f"pixel/{language}/{Path(key).name}", code)
             if stage == "grid":
                 z.writestr("grid_navigation.bin", navigation_grid(stock, ir, sdk, assembler, tmp))
+                _, linked = build.stage_ir(stage, ir, sdk, tmp, template=True)
+                z.writestr("grid_full.ll", monster_template(linked.encode()))
                 continue
             z.writestr("bin_navigation.bin", build.compile_stage(*args, nav_only=True)[0])
             for only, filename in [(False, "bin_full.ll"), (True, "bin_only.ll")]:
                 _, linked = build.stage_ir(stage, ir, sdk, tmp, nav_only=only, template=True)
-                z.writestr(filename, layout_template(linked, sizes))
+                template = layout_template(linked, sizes)
+                z.writestr(filename, template if only else monster_template(template))
     return result

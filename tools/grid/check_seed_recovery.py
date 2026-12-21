@@ -76,6 +76,220 @@ def cases():
             yield "door" if i == 5 else "travel", g, frame(2*x+1, 2*z+1, lamps), 1
 
 
+def bin_departures():
+    """BIN uses camera position to separate a fading town from a bare spawn.
+
+    Reuse the Grid fixture format and check(), without changing the legacy
+    Grid test's expectations. Only the first observation has a full room.
+    """
+    records = json.loads((HERE / "seed_cases.json").read_bytes())
+    for case in records:
+        if not case["name"].startswith("town-"):
+            continue
+        name, g = case["name"], case["seed"]
+        x, z, _ = case["anchor"]
+        raw = town(case)
+        lights = list(struct.iter_unpack("<3f", raw[20:]))
+        yield name+" spawn", g, raw, 1
+        yield name+" first step", g, frame(x+3, z+1, lights[:1]), 1
+        yield name+" fading", g, frame(x+37, z+1, lights[:2]), 2
+        yield name+" landing", g, frame(35169, 13059, lights[:2]+[(35168, 13058, 307.625)]), 1
+        yield name+" field", g, frame(35169, 13059, [(35171, 13056, 25)]), 1
+        yield name+" bare spawn", None, town(case, empty=True), 1
+        yield name+" no stale route", None, frame(35169, 13059, [(35168, 13058, 307.625)]), 1
+    for act in (1, 2):
+        a, b = [c for c in records if c["name"].startswith(f"town-{act}-")][:2]
+        x, z, _ = b["anchor"]
+        yield "old town", a["seed"], town(a), 1
+        yield "changed town", None, frame(x+25, z+1, [b["anchor"]]), 1
+        yield "new town", b["seed"], town(b), 1
+
+
+def bin_loading():
+    """Successive BIN inputs including waypoint, stair and red portal transfers.
+
+    Reset the UAVs only at the start of each sequence. The waypoint and door
+    must reproduce the uninterrupted trip for the same seed, including zero.
+    """
+    records = json.loads((HERE / "seed_cases.json").read_bytes())
+    # The waypoint now identifies the layout. Use the actual anchor for
+    # every seed rather than borrowing the first seed's point for all five.
+    sites = {
+        1444183459: (17584, 6529), 123456: (18059, 6824), 2131495636: (18074, 6899),
+        2580597730: (17654, 7079), 0: (17954, 7079),
+    }
+    # Target 102 in the uninterrupted reference trips, in logical subtiles.
+    stairs = {
+        1444183459: (17880, 6631), 123456: (18046, 6770), 2131495636: (17571, 6650),
+        2580597730: (17511, 6530), 0: (17511, 6590),
+    }
+    for case in records:
+        if not (case["name"].startswith("town-") or case["name"] == "normal-4"):
+            continue
+        g = case["seed"]
+        wx, wz = sites[g]
+        wp = [(2*wx+3, 2*wz-2, 25), (2*wx, 2*wz, 307.625)]
+        x, z, _ = case["anchor"]
+        raw = town(case)
+        lights = list(struct.iter_unpack("<3f", raw[20:]))
+        for label, step, dt in (
+            ("continuous", 1, .016), ("short", 30, .146), ("paused", 30, 0.),
+            ("long clock", 2, 1.1), ("long ticks", 241, .8), ("long", 750, 4.5),
+            ("residual", 750, 4.5), ("dark", 750, 4.5), ("late site", 750, 4.5),
+            ("broken main", 750, 4.5), ("broken mirror", 750, 4.5),
+            ("loading at spawn", 30, .146), ("partial", 1, .016),
+        ):
+            key = case["name"], label
+            yield key, "start", g, struct.pack("<I", 1)+raw[4:], 1, .016, ()
+            damage = ()
+            if label.startswith("broken"):
+                damage = (2, 5 if label == "broken mirror" else 0, 252, 0)
+            if label in ("residual", "dark", "late site", "loading at spawn", "partial"):
+                if label == "late site":
+                    mid = frame(2*wx+1, 2*wz+1, [])
+                elif label in ("loading at spawn", "partial"):
+                    mid = town(case, primary=2, guard=2)
+                else:
+                    mid = frame(x+37, z+1, lights[:2] if label == "residual" else [])
+                yield key, "loading", g, mid, step, dt, ()
+                step, dt = 1, .016
+            yield key, "waypoint", g, frame(2*wx+1, 2*wz+1, wp), step, dt, damage
+            u, v = stairs[g]
+            door = frame(2*u+1, 2*v+1, [(2*u+3, 2*v-2, 25)])
+            yield key, "door", g, door, 1, .016, ()
+
+    # A red portal has no fixed stair to validate on arrival. Keep the
+    # source town history, but force the published geometry to be cleared.
+    for case in records:
+        if not case["name"].startswith("town-1-"):
+            continue
+        raw, g = town(case), case["seed"]
+        herd = frame(50211, 11856, [(50210, 11855, 25)])
+        away = frame(50390, 11866, [(50389, 11865, 25)])
+        for label, step, dt in (
+            ("direct", 1, .016), ("short", 30, .146), ("paused", 30, 0.),
+            ("clock", 1, 1.2), ("long", 750, 4.5),
+        ):
+            key = case["name"], "farm " + label
+            yield key, "start", g, struct.pack("<I", 1)+raw[4:], 1, .016, ()
+            yield key, "farm", g, herd, step, dt, ()
+            yield key, "farm move", g, away, 1, .016, ()
+            yield key, "farm reload", g, away, 300, 1.5, ()
+            yield key, "camp return", g, raw, 30, .25, ()
+            yield key, "farm reentry", g, herd, 300, 1.5, ()
+
+
+def check_bin_loading(packets):
+    """Validate decoded N packets in bin_loading() order after transport checks."""
+    normal = {}
+    counts = Counter()
+    for (key, phase, g, raw, _, _, _), n in zip(bin_loading(), packets, strict=True):
+        assert tuple(n[:3]) == (0x57465331, g, g ^ 0xffffffff), (key, phase, n[:3])
+        assert n[7] == 0x53454f4b, (key, phase, n[7])
+        if key[1].startswith("farm "):
+            if phase in ("start", "camp return"):
+                assert n[23] == 1 and (n[9] & 7) == 1, (key, phase, n[23])
+            else:
+                assert n[20] == 0x57460103 and n[23] == 39, (key, phase, n[20], n[23])
+                assert tuple(n[24:26]) == (25000 + (5740 << 16), 400 + (400 << 16)), (key, phase)
+                ids = struct.pack("<II", *n[36:38])
+                assert 145 in ids and n[9] & (256 << ids.index(145)), (key, phase, ids)
+                route = (n[9] & 0xffffff, *n[23:26], *n[28:38])
+                if key[1] == "farm direct" and phase == "farm":
+                    normal[key[0], "farm"] = route
+                assert route == normal[key[0], "farm"], (key, phase, route)
+        if phase in ("waypoint", "door"):
+            assert n[20] == 0x57460103 and n[23] == 101, (key, phase, n[20], n[23])
+            # Compare masks, IDs, rectangle and all exits, excluding motion.
+            route = (n[9] & 0xffffff, *n[23:26], *n[28:38])
+            if key[1] == "continuous":
+                normal[key[0], phase] = route
+            assert route == normal[key[0], phase], (key, phase, route)
+            if phase == "door":
+                x, z = struct.unpack_from("<2f", raw, 8)
+                slot = struct.pack("<II", *n[36:38]).index(102)
+                assert n[9] & (256 << slot), key
+                assert n[24]+n[28+slot] == int(x)//2 + (int(z)//2 << 16), key
+        if key[1] == "late site" and phase == "loading":
+            assert n[20] == 0x57460101 and not n[23] and not any(n[28:38]), key
+        counts[phase] += 1
+    return dict(counts)
+
+
+def bin_route_cache():
+    """Replay alternating map visits. Damage one word only after both slots fill.
+
+    Same frame tuple as bin_loading(). Reset only the first frame of each
+    trip. Cache entries are private and must never supersede a live beacon.
+    """
+    cases = {c["name"]: c for c in json.loads((HERE / "seed_cases.json").read_bytes())}
+    home, other = cases["town-4-1"], cases["town-1-2"]
+    g = home["seed"]
+
+    def station(x, z, act):
+        return frame(2*x+1, 2*z+1, [(2*x+3, 2*z-2, 25), (2*x, 2*z, 304.625+act)])
+
+    town4 = town(home)
+    stairs = station(17584, 6529, 3)
+    marsh = station(14819, 5069, 1)
+    offsets = (241, 242, 246, 247, 248, 249, 250, 251)
+    for kind in ("normal", "mirror", "stamp", "main", "late", "change", *offsets):
+        yield kind, "start", g, struct.pack("<I", 1)+town4[4:], 1, .016, ()
+        yield kind, "durance", g, stairs, 750, 4.5, ()
+        yield kind, "marsh", g, marsh, 750, 4.5, ()
+        yield kind, "town", g, town4, 750, 4.5, ()
+        if kind == "change":
+            yield kind, "restart", other["seed"], town(other), 750, 4.5, ()
+            continue
+        damage = {"mirror": (2, 5, 252, 0), "stamp": (2, 5, 232, 0),
+                  "main": (2, 4, 252, 0)}.get(kind, ())
+        if kind == "late":
+            yield kind, "waiting", g, frame(35169, 13059, []), 750, 4.5, ()
+            yield kind, "shifted", g, station(17585, 6528, 3), 1, .016, ()
+        if kind in offsets:
+            damage = (2, 4, kind, 0x06400335)
+        if kind in offsets[:4]:
+            yield kind, "return6", g, marsh, 750, 0., damage
+        else:
+            yield kind, "return101", g, stairs, 750, 0., damage
+
+
+def check_bin_route_cache(packets):
+    """Check (N, private) pairs after checking transport and both checksums.
+
+    private is N block 4 at words 241, 242, 246..251, in that order.
+    """
+    counts = Counter()
+    visits = {}
+    for (kind, phase, seed, *_), (n, words) in zip(bin_route_cache(), packets, strict=True):
+        assert len(n) == 289 and len(words) == 8
+        assert tuple(n[:3]) == (0x57465331, seed, seed ^ 0xffffffff), (kind, phase)
+        targets = (n[9] & 0xffffff, *n[23:26], *n[28:38])
+        if phase in ("start", "restart"):
+            assert not any(words) and n[23] == (103 if phase == "start" else 1)
+        elif phase in ("durance", "marsh"):
+            assert (words[0] & 255) == n[23] == (101 if phase == "durance" else 6)
+            visits[n[23]] = targets, tuple(words[:4])
+        elif phase == "town":
+            assert n[23] == 103 and tuple(words) == visits[6][1]+visits[101][1]
+        elif phase == "waiting":
+            assert n[20] == 0x57460101 and not n[23] and not any(n[28:38])
+        elif phase == "shifted":
+            slot = struct.pack("<II", *n[36:38]).index(167)
+            assert n[23] == 101 and n[24]+n[28+slot] == 17585 + (6528 << 16)
+        else:
+            level = 6 if phase == "return6" else 101
+            assert targets == visits[level][0], (kind, phase)
+            if isinstance(kind, int) or kind == "main":
+                assert tuple(words[:4]) == visits[level][1], (kind, phase)
+            else:
+                # A hit on the older slot keeps both intact. A cold fallback
+                # would evict an entry, even if all public targets were right.
+                assert tuple(words) == visits[6][1]+visits[101][1], (kind, phase)
+        counts[phase] += 1
+    return dict(counts)
+
+
 def check(rows, tests):
     stats = Counter()
     for name, expected, _, count in tests:
