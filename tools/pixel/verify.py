@@ -17,10 +17,10 @@ from tools.pixel.release import (
 # Bright-ring Map with ordinary cow history and live-only elite markers.
 REFERENCE = {
     "vs_ui_v.bin": "00212d8adcc1f8a30fa4fe3228c6906109686bd52a3fbb5f2fe98a947fcc3325",
-    "ps_global_attenuation_p.bin": "2feabf9195834f5ddbc8ab801534dbb6a81d0932817c5514a3d11409deece32c",
+    "ps_global_attenuation_p.bin": "2ac864b8d197d83955dced772bd32528385d55fedc9c53561da21ce034e24a67",
     "cs_light_bin_c.bin": "93515e9291b7dda1f82dc09471b8c19523e3fd0f0173583b769dbff766ae9946",
     "cs_light_grid_c.bin": "02a620a0f398768cab9b39661f124d6c1355a78bff3d9c78b708acdb3999cc02",
-    "ps_ui_p.bin": "197281803106dd9fbeb573a46df80be5c9f22ce244bb8c13f5c31eefb9bbef82",
+    "ps_ui_p.bin": "0ae1d56f0999cedaddbe7e30a77331af35c48e7d01c67901e932626a2477c717",
 }
 
 

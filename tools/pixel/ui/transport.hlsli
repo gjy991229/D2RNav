@@ -34,11 +34,9 @@ static bool hdCaption;
 Texture2D<float4> p3Field:register(t44);
 static const uint VOID32=0xffffffffu;
 static bool p3UseGrid=false;
-// Set by p3HasField before either stream is read. Row 0 is the header.
-static bool p3Compact=false;
+// The SRV may exceed the active viewport. Row zero holds both headers.
 uint2 p3Coord(uint col,uint row){
- return p3Compact?uint2(32u+col,12u+2u*row+(col&1u)):
-                  uint2(64u+2u*col,126u+2u*row);
+ return uint2(32u+col,12u+2u*row+(col&1u));
 }
 uint p3Fold(uint h,uint v){return (h^v)*16777619u;}
 uint p3Raw(uint j){
@@ -180,7 +178,6 @@ uint p3Pick(P3Stream bin,P3Stream grid){
 #endif
 bool p3HasField(){
  uint2 size;p3Field.GetDimensions(size.x,size.y);
- p3Compact=any(size<uint2(576,282));
  return all(size>=uint2(288,168))&&all(size<=32768u);
 }
 uint p3NByte(uint word,uint lane){

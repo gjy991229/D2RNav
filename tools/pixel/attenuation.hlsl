@@ -36,15 +36,13 @@ float main(float4 pos:SV_POSITION,float4 packed:TEXCOORD0):SV_Target{
  float original=packed.x;
  float2 slope=abs(float2(ddx(packed.z),ddy(packed.w)));
  uint tick=env[49].z;
- // Fullscreen UV steps are reciprocals of the actual target dimensions.
- // Keep the same layout for both streams, including the full cow extension.
+ // DLSS can use only part of the texture. Check viewport capacity here,
+ // then use the same fixed coordinates as the UI for every viewport.
  if(!all(slope>0.)||any(slope*float2(287.5,167.5)>1.))return original;
- bool compact=any(slope*float2(575.5,281.5)>1.);
- uint2 p=uint2(pos.xy)-(compact?uint2(32,12):uint2(64,126));
- uint col=compact?p.x:p.x>>1;
+ uint2 p=uint2(pos.xy)-uint2(32,12);
+ uint col=p.x;
  uint row=p.y>>1;
- [branch]if(col>=256u||row>=78u||
-            (compact?((p.x^p.y)&1u):((p.x|p.y)&1u)))return original;
+ [branch]if(col>=256u||row>=78u||((p.x^p.y)&1u))return original;
  uint i=(row-1u)*256u+col;
  bool header=row==0u;
  [branch]if(header?col>=128u:i>=19712u)return original;

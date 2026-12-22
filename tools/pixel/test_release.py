@@ -16,26 +16,25 @@ def unpack(bitmap):
 
 
 class PixelRelease(unittest.TestCase):
-    def test_t44_layouts(self):
-        # GA infers dimensions from fullscreen UV steps. UI queries the SRV.
-        for width, height in ((287, 168), (288, 167), (288, 168), (320, 180),
-                              (575, 282), (576, 281), (576, 282), (960, 540)):
-            for x, y in ((288, 168), (576, 282)):
-                self.assertEqual(width >= x and height >= y,
-                                 (x - .5) / width <= 1 and (y - .5) / height <= 1)
-        for compact in (False, True):
-            left, top, w, h = (32, 12, 288, 168) if compact else (64, 126, 576, 282)
+    def test_t44_fixed_layout(self):
+        # DLSS may leave a smaller viewport inside an output-sized texture.
+        for vw, vh, tw, th in ((287, 168, 960, 540), (288, 167, 960, 540),
+                               (288, 168, 288, 168), (320, 180, 640, 360),
+                               (480, 270, 480, 270), (480, 270, 960, 540),
+                               (557, 313, 960, 540), (960, 540, 960, 540)):
+            fits = 287.5 / vw <= 1 and 167.5 / vh <= 1
+            self.assertEqual(fits, vw >= 288 and vh >= 168)
+            if not fits:
+                continue
             points = set()
             for j in range(-128, 19712):
                 col, row = (j + 128, 0) if j < 0 else (j & 255, 1 + (j >> 8))
-                x = col if compact else col * 2
-                y = row * 2 + ((col & 1) if compact else 0)
-                self.assertLess(left + x, w)
-                self.assertLess(top + y, h)
-                self.assertFalse(((x ^ y) if compact else (x | y)) & 1)
-                decoded = x if compact else x >> 1
-                self.assertEqual(decoded - 128 if y < 2 else
-                                 ((y >> 1) - 1) * 256 + decoded, j)
+                x, y = 32 + col, 12 + 2 * row + (col & 1)
+                self.assertLess(x, min(vw, tw))
+                self.assertLess(y, min(vh, th))
+                dx, dy = x - 32, y - 12
+                self.assertFalse((dx ^ dy) & 1)
+                self.assertEqual(dx - 128 if dy < 2 else ((dy >> 1) - 1) * 256 + dx, j)
                 points.add((x, y))
             self.assertEqual(len(points), 19840)
 
