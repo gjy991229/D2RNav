@@ -106,6 +106,24 @@ class PixelRelease(unittest.TestCase):
         self.assertNotIn("qrRows[", nav)
         self.assertEqual(loader.count("]=uint4("), 3507)
 
+    def test_bin_qr_batches(self):
+        nav = release.compute.navigation("zhCN")
+        dispatch = nav.split("if(!reuse&&aligned){", 1)[1]
+        self.assertNotIn('#include "search_view.hlsli"', dispatch)
+        for mask, table, guard in (("aligned&~useGuard", "Town", "false"),
+                                   ("aligned&useGuard", "Guard", "true")):
+            phase = dispatch.split(f"[branch]if(({mask})!=0u)", 1)[1]
+            phase = phase.split("searchCamp(job,face,share,task);", 1)[0]
+            load = phase.index(f"load{table}QR(face,lane);")
+            fence = phase.index("GroupMemoryBarrierWithGroupSync();")
+            loop = phase.index(f"LOOP for(uint views={mask};")
+            self.assertLess(load, fence)
+            self.assertLess(fence, loop)
+            self.assertIn(f"fromGuard={guard};", phase[loop:])
+        # The early exit must depend on the entire alignment set.
+        batches = dispatch.split("LOOP for(uint views=aligned;", 1)[0]
+        self.assertEqual(batches.count("found&&!partial&&countbits(aligned)==1"), 2)
+
     def test_native_ui_variants(self):
         stock = release.ROOT / "artifacts/vfx-stock-95039/native/ps_ui_p.bin"
         if not stock.exists():

@@ -308,42 +308,31 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
    uint aligned=fullViews?fullViews:ready;
    bool reuse=countbits(aligned)==1&&(matching&aligned)!=0;
    if(!reuse&&aligned){
-    // Keep observations for each alignment separate. Check uniqueness
-    // over all matching views, both orders and both room schedules.
-    LOOP for(uint views=aligned;views;views&=views-1){
-     uint slot=firstbitlow(views);
-     gridDelta=((slot&1)?alternate.x:0)+((slot&2)?31*alternate.y:0);
-     fromGuard=(useGuard&(1u<<slot))!=0;
-     uint models=fromGuard?guardCount(face):modelCount(face);
-     uint width=WORKERS/models,extra=WORKERS%models;
-     uint job=lane<extra*(width+1)?lane/(width+1):(lane-extra)/width;
-     uint share=width+uint(job<extra);
-     uint task=lane-job*width-min(job,extra);
-#if defined(WF_BIN_PACKET) && WORKERS == 512
-     // Kurast's twelve primary schedules have unequal search costs.
-     // Give each a contiguous range and number its tasks from zero.
-     if(face==5u&&!fromGuard){
-        if(lane<32u){job=lane<16u?0u:4u;share=16u;task=lane&15u;}
-        else if(lane<128u){job=lane<64u?2u:lane<96u?6u:9u;share=32u;task=lane&31u;}
-        else if(lane<320u){job=lane<192u?1u:lane<256u?5u:11u;share=64u;task=lane&63u;}
-        else{job=lane<368u?3u:lane<416u?7u:lane<464u?8u:10u;share=48u;task=(lane-320u)%48u;}
-     }
-#endif
-     bool partial=!(fullViews&(1u<<slot));
-     if(fromGuard)loadGuardQR(face,lane);
-     else loadTownQR(face,lane);
+#ifdef WF_BIN_PACKET
+    // Keep QR stores outside the view loops. The in-loop version failed
+    // at startup on affected RTX 5060 Ti drivers even without searchCamp.
+    // Both passes accumulate into the same min/max and failure flags.
+    [branch]if((aligned&~useGuard)!=0u){
+     loadTownQR(face,lane);
      GroupMemoryBarrierWithGroupSync();
-     LOOP for(uint pass=0;pass<2;pass++){
-      invertOrder=pass!=0;
-      searchCamp(job,face,share,task);
-      GroupMemoryBarrierWithGroupSync();
-      bool stop=pass||face<6||failed||(found&&!partial&&countbits(aligned)==1);
-      // Finish reading the previous pass before another wave can change
-      // found/failed or begin writing a different alignment's tables.
-      GroupMemoryBarrierWithGroupSync();
-      if(stop)break;
+     LOOP for(uint views=aligned&~useGuard;views;views&=views-1){
+      fromGuard=false;
+#include "search_view.hlsli"
      }
     }
+    [branch]if((aligned&useGuard)!=0u){
+     loadGuardQR(face,lane);
+     GroupMemoryBarrierWithGroupSync();
+     LOOP for(uint views=aligned&useGuard;views;views&=views-1){
+      fromGuard=true;
+#include "search_view.hlsli"
+     }
+    }
+#else
+    LOOP for(uint views=aligned;views;views&=views-1){
+#include "search_view.hlsli"
+    }
+#endif
    }
    // Keep the confirmed fingerprint when the view is too weak to solve.
    if(!lane&&!aligned&&(stage==2u||matching))stage=0;
