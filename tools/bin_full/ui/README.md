@@ -1,6 +1,6 @@
 # 简中 Full 独立基线与旧版 Units 绘制
 
-4.0.0 标准包和编辑器使用 [Pixel1024](../../pixel/README.md)，不覆盖 Units 图集。下文的图集回放仅适用于带自定义 Units 的旧版测试包。
+4.x 标准包和编辑器使用 [Pixel1024](../../pixel/README.md)，不覆盖 Units 图集。下文的图集回放仅适用于带自定义 Units 的旧版测试包。
 
 ## 旧版布局
 
