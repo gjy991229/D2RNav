@@ -6,11 +6,11 @@
 
 普通、噩梦和地狱共用一套推算。部分入口可能对应多个布局，导航会优先选择仍匹配的最高难度，普通和噩梦偶尔可能指错出口。[三难度离线验证](docs/destinations.md)
 
-**交流反馈 QQ 群 1070676143** · [版本记录](docs/CHANGELOG.md) · [GitHub 发布页](https://github.com/gjy991229/D2RNav/releases/tag/v4.1.0) · [Gitee 国内下载](https://gitee.com/garyi7e/D2RNav/releases/tag/v4.1.0)
+**交流反馈 QQ 群 1070676143** · [版本记录](docs/CHANGELOG.md) · [GitHub 发布页](https://github.com/gjy991229/D2RNav/releases/tag/v4.1.1) · [Gitee 国内下载](https://gitee.com/garyi7e/D2RNav/releases/tag/v4.1.1)
 
-## [4.1.0](VERSION) · 三语言四模式
+## [4.1.1](VERSION) · 三语言四模式
 
-本版改善了部分旧版 NVIDIA 驱动下的启动闪退，修复了低渲染比例下的数据缺失和原版界面误放大。自定义包请用新版编辑器重新导出。
+修复了部分 DLSS 档位下导航标签消失的问题。切换 DLSS 档位或手动调整渲染比例时无需更换模组。自定义包请用新版编辑器重新导出。
 
 十二个标准包和自定义编辑器均采用相机定位和五幕取种，保留游戏原有的八职业 JSON。升级时请完整替换旧版模组目录。
 
@@ -20,10 +20,10 @@
 
 | Mode | 简体中文 · zhCN | English · enUS | 한국어 · koKR |
 |---|---|---|---|
-| 全屏 | [zhCN · Full](packages/D2RNav-4.1.0-zhCN-Full.zip) | [enUS · Full](packages/D2RNav-4.1.0-enUS-Full.zip) | [koKR · Full](packages/D2RNav-4.1.0-koKR-Full.zip) |
-| 小地图 | [zhCN · Map](packages/D2RNav-4.1.0-zhCN-Map.zip) | [enUS · Map](packages/D2RNav-4.1.0-enUS-Map.zip) | [koKR · Map](packages/D2RNav-4.1.0-koKR-Map.zip) |
-| 头顶 | [zhCN · Head](packages/D2RNav-4.1.0-zhCN-Head.zip) | [enUS · Head](packages/D2RNav-4.1.0-enUS-Head.zip) | [koKR · Head](packages/D2RNav-4.1.0-koKR-Head.zip) |
-| 脚下 | [zhCN · Feet](packages/D2RNav-4.1.0-zhCN-Feet.zip) | [enUS · Feet](packages/D2RNav-4.1.0-enUS-Feet.zip) | [koKR · Feet](packages/D2RNav-4.1.0-koKR-Feet.zip) |
+| 全屏 | [zhCN · Full](packages/D2RNav-4.1.1-zhCN-Full.zip) | [enUS · Full](packages/D2RNav-4.1.1-enUS-Full.zip) | [koKR · Full](packages/D2RNav-4.1.1-koKR-Full.zip) |
+| 小地图 | [zhCN · Map](packages/D2RNav-4.1.1-zhCN-Map.zip) | [enUS · Map](packages/D2RNav-4.1.1-enUS-Map.zip) | [koKR · Map](packages/D2RNav-4.1.1-koKR-Map.zip) |
+| 头顶 | [zhCN · Head](packages/D2RNav-4.1.1-zhCN-Head.zip) | [enUS · Head](packages/D2RNav-4.1.1-enUS-Head.zip) | [koKR · Head](packages/D2RNav-4.1.1-koKR-Head.zip) |
+| 脚下 | [zhCN · Feet](packages/D2RNav-4.1.1-zhCN-Feet.zip) | [enUS · Feet](packages/D2RNav-4.1.1-enUS-Feet.zip) | [koKR · Feet](packages/D2RNav-4.1.1-koKR-Feet.zip) |
 
 ## 安装与切换
 
