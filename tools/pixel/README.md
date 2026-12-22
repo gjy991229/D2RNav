@@ -28,6 +28,7 @@ python -B -m tools.pixel.verify
 - [profiles.py](profiles.py) 的 `source(language, mode)` 返回标准预设的像素源码和 b7 图形字节。自定义构建可使用 `assemble` 传入对应的导航字形、宽度和怪物图形。当前目录提供标准预设，不实现桌面配置界面。界面比例、样式和模式定义在 [settings.hlsli](ui/settings.hlsli) 中。
 - 四模式保留 4.0 的 [geometry.hlsl](ui/geometry.hlsl) 和 VS 二进制。7 个 PS 共用 [restore.hlsli](ui/restore.hlsli) 还原误扩展的普通 UI。1、2、4 号通过 [overlay.hlsl](ui/overlay.hlsl) 绘制导航。其余变体由 [link.py](link.py) 在原版指令前裁切，0 号保持纯色，3、5、6 号将还原后的 UV 传给原版坐标变换和采样。接入编辑器时需同时打包 restore.hlsli，无需替换 Units 图集。
 - [transport.hlsli](ui/transport.hlsli) 校验 T44 和 T48，按帧选择 BIN 或 Grid。牛场混合状态 M82 的第 16 位同时决定两个来源各自的覆盖坐标，预筛选与精绘必须保持一致。[markers.hlsli](ui/markers.hlsli) 使用相同的空间索引，保留屏幕边缘的历史圈。
+- T44 按实际纹理尺寸选择布局。宽高至少 576×282 时沿用原布局，否则宽高至少 288×168 时从 (32,12) 交错写入，尺寸不足则禁用 T44。两种布局都容纳完整牛场扩展。修改时同步更新 [GA 写入端](attenuation.hlsl) 和 UI 读取端，并一起重建。
 - [compute/build.py](compute/build.py) 生成按语言复用的两份计算程序。地图和取种直接使用 [Wayfinder](../../scripts/wayfinder/core) 源码，导航入口、通用怪物逻辑和照明链接器与 [BIN 基线](../bin_full/compute) 共用。Pixel1024 保留独立的布局、相机和牛场缓存实现。不要把旧的计算程序、旧帧格式或其他模式的宽度表混入成品。
 - [release.py](release.py) 的 `files_for` 给出每个模式的文件集合。公共 147 项资源按 assets/common.json 校验，信号资源单独固定在 assets/signals.zip。Full、Head、Feet 额外使用两张 HUD 字体图集和三份布局。Head、Feet 采用半高面板。Map 使用内嵌字体，韩文按非透明范围压紧字形，保留原始基线与字符间距。
 - [assets](assets) 内每种语言的 labels.bin 是起始表和每像素两位的导航字体，double.bin 是 HUD 的双倍字体数据，markers.bin 提供怪物图标和文字，layout.json 中记录表长和 21 个怪物标题的占位宽度。导航标签表、字体与计算端尺寸必须一起更新。

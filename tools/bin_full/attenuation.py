@@ -41,7 +41,8 @@ def build(stock: Path, *, navigation_only=False, source=None) -> bytes:
             for j in range(1, len(token) - 1):
                 if token[j] & 0x000FF000 != 0x1000 or token[j + 1] != 1:
                     continue
-                if token[j] in (0x101AA6, 0x101FF6):  # Preserve the native UV.
+                # FXC can select v1.z/w directly or replicate as .zzzz/.wwww.
+                if token[j] in (0x10102A, 0x10103A, 0x101AA6, 0x101FF6):
                     continue
                 assert token[j] in (0x10100A, 0x101006)
                 token[j] -= 0x1000

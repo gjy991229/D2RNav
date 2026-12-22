@@ -16,6 +16,29 @@ def unpack(bitmap):
 
 
 class PixelRelease(unittest.TestCase):
+    def test_t44_layouts(self):
+        # GA infers dimensions from fullscreen UV steps. UI queries the SRV.
+        for width, height in ((287, 168), (288, 167), (288, 168), (320, 180),
+                              (575, 282), (576, 281), (576, 282), (960, 540)):
+            for x, y in ((288, 168), (576, 282)):
+                self.assertEqual(width >= x and height >= y,
+                                 (x - .5) / width <= 1 and (y - .5) / height <= 1)
+        for compact in (False, True):
+            left, top, w, h = (32, 12, 288, 168) if compact else (64, 126, 576, 282)
+            points = set()
+            for j in range(-128, 19712):
+                col, row = (j + 128, 0) if j < 0 else (j & 255, 1 + (j >> 8))
+                x = col if compact else col * 2
+                y = row * 2 + ((col & 1) if compact else 0)
+                self.assertLess(left + x, w)
+                self.assertLess(top + y, h)
+                self.assertFalse(((x ^ y) if compact else (x | y)) & 1)
+                decoded = x if compact else x >> 1
+                self.assertEqual(decoded - 128 if y < 2 else
+                                 ((y >> 1) - 1) * 256 + decoded, j)
+                points.add((x, y))
+            self.assertEqual(len(points), 19840)
+
     def test_promote(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)

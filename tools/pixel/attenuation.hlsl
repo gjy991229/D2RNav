@@ -35,19 +35,20 @@ float main(float4 pos:SV_POSITION,float4 packed:TEXCOORD0):SV_Target{
  // Packed.x is rewritten to the stock attenuation result. v1.zw is the unscaled fullscreen UV.
  float original=packed.x;
  float2 slope=abs(float2(ddx(packed.z),ddy(packed.w)));
- uint2 p=uint2(pos.xy)-uint2(64u,126u);
  uint tick=env[49].z;
- // Derivatives must precede every divergent return. Unsigned subtraction
- // also rejects samples above or to the left of the carrier.
- [branch]if(any(p>uint2(510u,154u))||((p.x|p.y)&1u)!=0||
-            !all(slope>0.)||any(slope*float2(575.5,227.5)>1.))return original;
-
- uint col=p.x>>1;
- uint i=((p.y>>1)-1u)*256u+col;
- bool header=p.y==0u;
+ // Fullscreen UV steps are reciprocals of the actual target dimensions.
+ // Keep the same layout for both streams, including the full cow extension.
+ if(!all(slope>0.)||any(slope*float2(287.5,167.5)>1.))return original;
+ bool compact=any(slope*float2(575.5,281.5)>1.);
+ uint2 p=uint2(pos.xy)-(compact?uint2(32,12):uint2(64,126));
+ uint col=compact?p.x:p.x>>1;
+ uint row=p.y>>1;
+ [branch]if(col>=256u||row>=78u||
+            (compact?((p.x^p.y)&1u):((p.x|p.y)&1u)))return original;
+ uint i=(row-1u)*256u+col;
+ bool header=row==0u;
  [branch]if(header?col>=128u:i>=19712u)return original;
  bool ext=!header && i>=12672u;
- if(ext && slope.y*281.5>1.)return original;
  // Segment 1 carries monsters, segment 2 carries navigation.
  uint sid=ext?1u:1u+uint(header?col>=64u:i>=9568u);
 #ifdef NAV_ONLY
@@ -85,7 +86,6 @@ float main(float4 pos:SV_POSITION,float4 packed:TEXCOORD0):SV_Target{
     mask=1u;
     [loop]for(uint k=1u;k<blockCount(sid);k++)mask|=uint(available(sid,k,pitch,n,stamp))<<k;
     if(sid==1u&&mask==32767u&&bins[0].words[192]>368u&&(bins[1].words[214]&65536u)){
-      if(slope.y*281.5>1.)mask=0;
       [loop]for(uint k=16u;k<27u;k++)if(!available(1u,k,pitch,n,stamp))mask=0u;
     }
     if(mask==fullMask(sid)){

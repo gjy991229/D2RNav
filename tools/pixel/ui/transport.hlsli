@@ -34,9 +34,15 @@ static bool hdCaption;
 Texture2D<float4> p3Field:register(t44);
 static const uint VOID32=0xffffffffu;
 static bool p3UseGrid=false;
+// Set by p3HasField before either stream is read. Row 0 is the header.
+static bool p3Compact=false;
+uint2 p3Coord(uint col,uint row){
+ return p3Compact?uint2(32u+col,12u+2u*row+(col&1u)):
+                  uint2(64u+2u*col,126u+2u*row);
+}
 uint p3Fold(uint h,uint v){return (h^v)*16777619u;}
 uint p3Raw(uint j){
- return f32tof16(p3Field.Load(int3(64u+2u*(j&255u),128u+2u*(j>>8u),0)).x)&7u;
+ return f32tof16(p3Field.Load(int3(p3Coord(j&255u,1u+(j>>8u)),0)).x)&7u;
 }
 uint p3T44(uint sid,uint i){
  uint bit=i*32u;
@@ -96,7 +102,7 @@ P3Stream p3Empty(){
  return r;
 }
 uint p3Header(uint j){
- return f32tof16(p3Field.Load(int3(64u+2u*j,126u,0)).x)&7u;
+ return f32tof16(p3Field.Load(int3(p3Coord(j,0u),0)).x)&7u;
 }
 // Two 96-bit groups occupy exactly 64 symbols. In each group symbols 10
 // and 21 straddle adjacent words. Read the six independent lanes together.
@@ -174,7 +180,8 @@ uint p3Pick(P3Stream bin,P3Stream grid){
 #endif
 bool p3HasField(){
  uint2 size;p3Field.GetDimensions(size.x,size.y);
- return all(size>=uint2(576,228))&&all(size<=32768u);
+ p3Compact=any(size<uint2(576,282));
+ return all(size>=uint2(288,168))&&all(size<=32768u);
 }
 uint p3NByte(uint word,uint lane){
  uint bit=word*32u+lane*8u;
