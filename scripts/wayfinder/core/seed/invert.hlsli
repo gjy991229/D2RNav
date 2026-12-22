@@ -257,7 +257,14 @@ void searchCamp(uint model,uint f,uint share,uint task){
             if(++missing>2u){InterlockedOr(failed,1);return;}
 #endif
             uint radix=f>=4?((item>>10)&31):12;
+#ifdef WF_BIN_PACKET
+            // BIN rejects a third hole above. Two 5-bit radices give at
+            // most 31*31, so avoid the dynamic UINT_MAX divide that
+            // prevents PSO creation on NVIDIA 595.xx.
+            if(radix==0u){InterlockedOr(failed,1);return;}
+#else
             if(limit>0xffffffffu/radix){InterlockedOr(failed,1);return;}
+#endif
             limit*=radix;
         }
     }

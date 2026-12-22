@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from tools.pixel import profiles, release
+from tools.pixel import link, profiles, release
 
 
 def unpack(bitmap):
@@ -62,6 +62,61 @@ class PixelRelease(unittest.TestCase):
         self.assertIn("register(b0)", vertex)
         self.assertNotIn("Texture", vertex)
         self.assertNotIn("SV_ClipDistance", vertex)
+
+    def test_bin_seed_compatibility(self):
+        # The 595.xx-safe bound depends on rejecting a third missing tile
+        # before multiplication. Other consumers still need the wide check.
+        nav = release.compute.navigation("zhCN")
+        scan = nav.split("void searchCamp(", 1)[1].split("uint batch=", 1)[0]
+        self.assertLess(scan.index("if(++missing>2u)"), scan.index("limit*=radix"))
+        self.assertIn("uint radix=f>=4?((item>>10)&31):12;", scan)
+        bounded, fallback = scan.split("uint radix=", 1)[1].split("#else", 1)
+        self.assertIn("#ifdef WF_BIN_PACKET", bounded)
+        self.assertIn("if(radix==0u)", bounded)
+        self.assertNotIn("/radix", bounded)
+        self.assertIn("limit>0xffffffffu/radix", fallback)
+        # Avoid the large indexed table and the early-return chain that
+        # previously broke AMD long jumps between table banks.
+        loader = nav.split("void loadTownQR(", 1)[1].split("#define WF_BIN_PACKET", 1)[0]
+        self.assertIn("[branch]if(f<4u)", loader)
+        self.assertNotIn("return", loader)
+        self.assertNotIn("qrRows[", nav)
+        self.assertEqual(loader.count("]=uint4("), 3507)
+
+    def test_native_ui_variants(self):
+        stock = release.ROOT / "artifacts/vfx-stock-95039/native/ps_ui_p.bin"
+        if not stock.exists():
+            self.skipTest("Needs the local stock 95039 UI shader")
+        native = release.checked(stock, release.STOCK_SHA)
+        restore = profiles.read(profiles.UI / "restore.hlsli")
+        patch_native = link._native_patch(restore)
+        for index in set(range(7)) - set(link.SPRITES):
+            with self.subTest(index=index):
+                raw = link.code(native, index)
+                _, old, original = link.parts(raw)
+                _, decl, ops = link.parts(patch_native(raw, index))
+                # No new CBV, sampler or texture, including the solid fill.
+                resources = [x for x in old if link.opcode(x) in (88, 89, 90)]
+                self.assertEqual([x for x in decl if link.opcode(x) in (88, 89, 90)], resources)
+                self.assertEqual([x[2] for x in decl if link.opcode(x) == 98], [1, 2, 3])
+                prefix, body = ops[:-len(original)], ops[-len(original):]
+                opcodes = list(map(link.opcode, prefix))
+                self.assertIn(13, opcodes)  # discard
+                # The 720p last-column case needs derivatives after the fast
+                # path check but before the sign split at the unmoved edge.
+                outer = opcodes.index(31)
+                inner = opcodes.index(31, outer + 1)
+                slopes = [i for i, op in enumerate(opcodes) if op in (122, 124)]
+                self.assertTrue(slopes and all(outer < i < inner for i in slopes))
+                # Only replace source v1 reads. All swizzles, texture lookups,
+                # colour math and native output writes must survive unchanged.
+                scratch = link.gl.temps(decl)[1] - 1
+                for op in body:
+                    for j in range(1, len(op)-1):
+                        if op[j] & 0xfffff000 == 0x100000 and op[j+1] == scratch:
+                            op[j] += 0x1000
+                            op[j+1] = 1
+                self.assertEqual(body, original)
 
     def test_ko_map_lossless(self):
         folder = profiles.ASSETS / "koKR"

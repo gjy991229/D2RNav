@@ -26,7 +26,7 @@ python -B -m tools.pixel.verify
 ## 给编辑器适配者
 
 - [profiles.py](profiles.py) 的 `source(language, mode)` 返回标准预设的像素源码和 b7 图形字节。自定义构建可使用 `assemble` 传入对应的导航字形、宽度和怪物图形。当前目录提供标准预设，不实现桌面配置界面。界面比例、样式和模式定义在 [settings.hlsli](ui/settings.hlsli) 中。
-- [geometry.hlsl](ui/geometry.hlsl) 是四模式共享的顶点程序，仅使用 B0。应与 [overlay.hlsl](ui/overlay.hlsl) 和 [link.py](link.py) 成套接入。保留 SV_Position 与 TEXCOORD0、1、2，通过原版纹理采样路径还原非目标 UI。只在 1、2、4 号像素变体挂接覆盖层。更换着色器时必须一同更新顶点程序及像素程序。
+- 四模式保留 4.0 的 [geometry.hlsl](ui/geometry.hlsl) 和 VS 二进制。7 个 PS 共用 [restore.hlsli](ui/restore.hlsli) 还原误扩展的普通 UI。1、2、4 号通过 [overlay.hlsl](ui/overlay.hlsl) 绘制导航。其余变体由 [link.py](link.py) 在原版指令前裁切，0 号保持纯色，3、5、6 号将还原后的 UV 传给原版坐标变换和采样。接入编辑器时需同时打包 restore.hlsli，无需替换 Units 图集。
 - [transport.hlsli](ui/transport.hlsli) 校验 T44 和 T48，按帧选择 BIN 或 Grid。牛场混合状态 M82 的第 16 位同时决定两个来源各自的覆盖坐标，预筛选与精绘必须保持一致。[markers.hlsli](ui/markers.hlsli) 使用相同的空间索引，保留屏幕边缘的历史圈。
 - [compute/build.py](compute/build.py) 生成按语言复用的两份计算程序。地图和取种直接使用 [Wayfinder](../../scripts/wayfinder/core) 源码，导航入口、通用怪物逻辑和照明链接器与 [BIN 基线](../bin_full/compute) 共用。Pixel1024 保留独立的布局、相机和牛场缓存实现。不要把旧的计算程序、旧帧格式或其他模式的宽度表混入成品。
 - [release.py](release.py) 的 `files_for` 给出每个模式的文件集合。公共 147 项资源按 assets/common.json 校验，信号资源单独固定在 assets/signals.zip。Full、Head、Feet 额外使用两张 HUD 字体图集和三份布局。Head、Feet 采用半高面板。Map 使用内嵌字体，韩文按非透明范围压紧字形，保留原始基线与字符间距。

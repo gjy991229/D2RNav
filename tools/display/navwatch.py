@@ -719,6 +719,7 @@ def required_inputs(s, archive):
     if "pixel/ui/settings.hlsli" in archive.NameToInfo:
         yield "mod/" + VS
         yield "pixel/ui/overlay.hlsl"
+        yield "pixel/ui/restore.hlsli"
         yield "pixel/ui/transport.hlsli"
         yield "pixel/ui/markers.hlsli"
         yield "pixel/ui/geometry.hlsl"

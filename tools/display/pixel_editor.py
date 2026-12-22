@@ -181,5 +181,6 @@ def compile_files(nw, s, z, folder, work, progress):
     if (s | {"namedBosses": True}) != reference:
         program = specialize(nw,program,s)
     overlay = nw.d3dcompile.compile_resolve(extend("ui",program))
-    binary = compile_package(z.read("ui.bin"),overlay,art,nw.ASSETS/"shader_tool.exe",work)
+    binary = compile_package(z.read("ui.bin"),overlay,art,nw.ASSETS/"shader_tool.exe",work,
+                             restore=read("restore.hlsli"))
     (folder/nw.UI).write_bytes(binary)

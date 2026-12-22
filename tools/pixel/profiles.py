@@ -77,7 +77,7 @@ def assemble(mode, labels, widths, markers, font, table_bytes, glyphs, *, compac
     sections = [load(name + ".hlsli") for name in files]
     sections.extend([labels, *defs, load("captions.hlsli"),
                      load("panel_draw.hlsli" if panel else "pins.hlsli"),
-                     load("overlay.hlsl")])
+                     load("restore.hlsli"), load("overlay.hlsl")])
     program = "\n".join(sections)
     for name, text in (("font", load("map_font.hlsli" if is_map else "hud_font.hlsli")),
                        ("hud", load("hud.hlsli")), ("widths", widths)):

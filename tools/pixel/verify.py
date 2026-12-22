@@ -18,9 +18,9 @@ from tools.pixel.release import (
 REFERENCE = {
     "vs_ui_v.bin": "00212d8adcc1f8a30fa4fe3228c6906109686bd52a3fbb5f2fe98a947fcc3325",
     "ps_global_attenuation_p.bin": "b0e5c9776a28c7d5916d977fe19cf03958f2bc8fc26517a0aaf6fc8448f1586e",
-    "cs_light_bin_c.bin": "d05499c53bedb196090b77fe06fcb149343004b3e38be400dfc2b2ea38d4866c",
+    "cs_light_bin_c.bin": "9c17a5e6aeb55910a7ec974613576dd00b14cebb130201e1728084e74d514e28",
     "cs_light_grid_c.bin": "02a620a0f398768cab9b39661f124d6c1355a78bff3d9c78b708acdb3999cc02",
-    "ps_ui_p.bin": "be7fd080233c436e0f24d827cb3946e6aeeffc3569ff6ecffe578e09b9c2c6c9",
+    "ps_ui_p.bin": "79b039a51ed85e5e5e723c5fc94578044e7ceddbc5063f2e00c949b0344ba35a",
 }
 
 
@@ -60,12 +60,22 @@ def verify(out):
             if lang == "zhCN" and mode == "Map":
                 require(sha256(data).hexdigest() == REFERENCE[shader], "Map drift " + shader)
             if shader == "vs_ui_v.bin":
+                require(sha256(data).hexdigest() == REFERENCE[shader], "4.0 vertex binary changed")
                 masks = struct.unpack_from("<5Q", data, variant_start(data, 0) + 44)
                 require(masks == (0, 0, 0, 0, 1), "Unexpected vertex resources")
             if shader == UI_NAME:
                 require(struct.unpack_from("<I", data, data.index(b"PRM[PRM[") + 8)[0] == 7, name)
-                for index in range(7):
-                    require(b"DXIL" in dict(chunks(code(data, index))), name)
+                # Only the navigation variants consume the field and volume.
+                atlas = 1 << 10
+                nav = atlas | (1 << 44) | (1 << 48)
+                dual = atlas | (1 << 49)
+                for index, srv in enumerate((0, nav, nav, atlas, nav, dual, dual)):
+                    parts = dict(chunks(code(data, index)))
+                    require(b"DXIL" in parts, name)
+                    require(struct.unpack_from("<I", parts[b"ISGN"])[0] == 4,
+                            f"{name} PS {index} missing geometry inputs")
+                    masks = struct.unpack_from("<2Q", data, variant_start(data, index) + 52)
+                    require(masks == (srv, 0), f"{name} PS {index} unexpected textures")
                 binaries.add(sha256(data).digest())
         print(name, len(expected), item["tree"][:12])
         del expected

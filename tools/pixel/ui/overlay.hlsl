@@ -9,26 +9,17 @@ float4 main(float4 position:SV_Position,float4 plane:TEXCOORD0,
     #endif
     bool low=w==288&&h==18;
     bool units=low||(w==560&&h==36);
-    [branch]if(frame.w<0.){
+    [branch]if(!units || (frame.w<0. && (frame.w>=-.99998 || box.z>=0.))){
+        uv=nativeUV(plane.zwxy,box,frame);
+        box=0.;units=false;
+    }else [branch]if(frame.w<0.){
         float2 slope=float2(ddx(plane.x),ddy(plane.y));
-        [branch]if(units && frame.w<-.99998 && box.z<0.){
-            float2 image=round(rcp(max(slope,.00001)));
-            float2 edge=float2(low?34.:68.,frame.z*h);
-            float width=box.w*(image.y/image.x)*edge.x/edge.y;
-            box.x+=width*(box.z< -1.5?-.5:.5);
-            box.z=width;
-            frame=float4(0,0,edge/float2(w,h));
-        }else{
-            // Non-player edge of the same height. Invert the original affine
-            // screen mapping and keep the untouched sprite UV and silhouette.
-            float2 a=ddx(frame.xy),b=ddy(frame.xy),q=plane.xy-frame.xy;
-            float det=a.x*b.y-a.y*b.x;
-            if(abs(det)<1.e-16){discard;return 0;}
-            float2 local=float2(q.x*b.y-q.y*b.x,a.x*q.y-a.y*q.x)/det;
-            uv+=local.x*ddx(plane.zw)+local.y*ddy(plane.zw);
-            if(any(uv<0.)||uv.x>1.||uv.y>frame.z/max(.00001,-frame.w)){discard;return 0;}
-            box=0.;units=false;
-        }
+        float2 image=round(rcp(max(slope,.00001)));
+        float2 edge=float2(low?34.:68.,frame.z*h);
+        float width=box.w*(image.y/image.x)*edge.x/edge.y;
+        box.x+=width*(box.z< -1.5?-.5:.5);
+        box.z=width;
+        frame=float4(0,0,edge/float2(w,h));
     }
     [branch]if(box.z>0 && any(abs(plane.xy-box.xy)>box.zw*float2(15.75,24.))){
         uint packed=(uint)round(saturate(-volume.Load(int4(23,0,7,0)).w)*2048.);

@@ -2,12 +2,59 @@
 
 import struct
 import subprocess
+from pathlib import Path
 
 from tools.bin_full.ui.build import code, variant_start
-from tools.display import grid_link as gl
+from tools.display import d3dcompile, grid_link as gl
 from tools.display.grid_link import opcode, parts
 
 SPRITES = (1, 2, 4)
+
+
+def _native_patch(restore):
+    """Compile one resource-free UV prologue for solid, mask and two-texture PS."""
+    shader = d3dcompile.compile_resolve(restore + """
+float2 main(float4 position:SV_Position, float4 plane:TEXCOORD0,
+            nointerpolation float4 box:TEXCOORD1, float4 frame:TEXCOORD2):SV_Target{
+    return nativeUV(plane,box,frame);
+}
+""")
+    signature = dict(gl.chunks(shader))[b"ISGN"]
+    version, decl, ops = parts(shader)
+    inputs = [x for x in decl if opcode(x) == 98]
+    writes = [i for i, op in enumerate(ops) if op[1:3] == [0x102032, 0]]
+    if ([x[2] for x in inputs] != [1, 2, 3] or
+            not writes or gl.uint(signature, 0) != 4 or
+            any(opcode(x) not in (106, 98, 101, 104) for x in decl) or
+            opcode(ops[-1]) != 62 or any(opcode(x) in (62, 63) for x in ops[:-1])):
+        raise ValueError("Unexpected native UV prologue")
+
+    def patch(raw, index):
+        ver, d, body = parts(raw)
+        if ver != version:
+            raise ValueError("Incompatible UI shader model")
+        # Preserve all native declarations other than the old UV input.
+        d = [x for x in d if opcode(x) != 98]
+        slot = next(j for j, x in enumerate(d) if opcode(x) == 101)
+        d[slot:slot] = inputs
+        scratch = max(gl.temps(d)[1], gl.temps(decl)[1])
+        gl.temps(d)[1] = scratch + 1
+        prefix = [op.copy() for op in ops[:-1]]
+        for i in writes:  # o0.xy -> rScratch.xy
+            prefix[i][1:3] = [0x100032, scratch]
+        # Stock 95039 uses v1.xy before coordinate transforms in PS 5 and 6.
+        # Redirect those reads, never the derived sample coordinates.
+        reads = 0
+        for op in body:
+            for j in range(1, len(op)-1):
+                if op[j] & 0xfffff000 == 0x101000 and op[j+1] == 1:
+                    op[j] -= 0x1000  # INPUT -> TEMP, retaining the swizzle
+                    op[j+1] = scratch
+                    reads += 1
+        if reads != {0: 0, 3: 1, 5: 3, 6: 2}[index]:
+            raise ValueError(f"Unexpected UV reads in PS {index}")
+        return gl.rebuild(_signature(raw, signature), ver, d, prefix + body)
+    return patch
 
 
 def _signature(raw, signature):
@@ -24,7 +71,7 @@ def _signature(raw, signature):
     return out
 
 
-def _merge(original, code, art):
+def _merge(original, code, art, native_patch):
     v, decl, ops = parts(code)
     has_art = any(opcode(x) == 89 and x[2] == 7 for x in decl)
     if has_art:
@@ -67,7 +114,7 @@ def _merge(original, code, art):
 
     def patch(raw, index):
         if index not in SPRITES:
-            return raw
+            return native_patch(raw, index)
         version, d, body = gl.merge(raw, (v, [x for x in decl if x not in inputs], ops))
         slot = next(j for j, x in enumerate(d) if opcode(x) == 98 and x[2] == 1)
         d[slot:slot+1] = inputs
@@ -87,7 +134,7 @@ def _merge(original, code, art):
     return gl.repack(original, patch)
 
 
-def link(stock, overlay, rows):
+def link(stock, overlay, rows, restore):
     _, declarations, _ = gl.parts(overlay)
     srvs = {op[2]: op for op in declarations if gl.opcode(op) == 88}
     if set(srvs) not in ({10, 44}, {10, 44, 48}):
@@ -109,7 +156,7 @@ def link(stock, overlay, rows):
     native = gl.repack(stock, declare)
     # grid_link lowers artwork and patches every sprite variant, including
     # the two colour transforms. A navigation-only shader never requests T48.
-    result = bytearray(_merge(native, overlay, rows))
+    result = bytearray(_merge(native, overlay, rows, _native_patch(restore)))
     required = sum(1 << slot for slot in srvs)
     for index in SPRITES:
         offset = variant_start(result, index) + 52
@@ -118,10 +165,12 @@ def link(stock, overlay, rows):
     return bytes(result)
 
 
-def compile_package(native, overlay, artwork, assembler, work):
-    """Convert all seven permutations. Only the three RGBA sprites are linked."""
+def compile_package(native, overlay, artwork, assembler, work, *, restore=None):
+    """Restore native geometry in all seven PS; only RGBA sprites get navigation."""
+    if restore is None:
+        restore = (Path(__file__).parent / "ui/restore.hlsli").read_text(encoding="utf8")
     rows = list(struct.unpack(f"<{len(artwork) // 4}I", artwork))
-    shad = link(native, overlay, rows)
+    shad = link(native, overlay, rows, restore)
 
     def convert(raw, index):
         source = work / f"original{index}.cso"
