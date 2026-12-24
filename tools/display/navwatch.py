@@ -167,6 +167,11 @@ def package_settings(lang, mode):
     return {"mode": mode, "language": lang, "hidden": list(NAMED_BOSSES), "contentScale": 80, "statusDetails": False}
 
 
+def editor_defaults(lang="zhCN", mode="Full"):
+    # Keep the group switch reversible without adding per-target overrides.
+    return settings(package_settings(lang, mode) | dict(hidden=[], namedBosses=False))
+
+
 def monster_profile(s, name):
     """Presets leave sizes, colours and all navigation edits untouched."""
     if name == "Off":
@@ -794,7 +799,7 @@ def planned_files(values):
 
 
 def export(values, destination, progress=lambda _: None):
-    s = effective(settings(values))
+    s = effective(editor_defaults() if values == {} else settings(values))
     base = Path(destination).resolve()
     base.mkdir(parents=True, exist_ok=True)
     target = base / "D2RNav"

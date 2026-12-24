@@ -280,7 +280,7 @@ class Editor:
             selectforeground=[("readonly", FG)],
         )
         root.option_add("*TCombobox*Listbox.font", (FONT, -13))
-        self.s = deepcopy(nw.DEFAULT)
+        self.s = nw.editor_defaults()
         self.past = []
         self.future = []
         self.expanded = set()
@@ -516,7 +516,7 @@ class Editor:
         if messagebox.askyesno(
             "重置配置", "恢复所有设置和目标名称？可撤销。", parent=self.root
         ):
-            self.replace(deepcopy(nw.DEFAULT))
+            self.replace(nw.editor_defaults())
 
     def load(self):
         path = filedialog.askopenfilename(
@@ -539,10 +539,7 @@ class Editor:
             )
 
     def standard(self):
-        profile = nw.package_settings(self.s["language"], self.s["mode"])
-        # Keep the group switch reversible without adding per-target overrides.
-        profile.update(hidden=[], namedBosses=False)
-        self.replace(deepcopy(nw.settings(profile)))
+        self.replace(nw.editor_defaults(self.s["language"], self.s["mode"]))
 
     def show_files(self):
         try:

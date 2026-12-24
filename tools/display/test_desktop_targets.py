@@ -14,6 +14,26 @@ import typeface
 
 
 class TargetEditorTests(unittest.TestCase):
+    def test_editor_defaults_reset_and_standard(self):
+        from desktop import nw
+        initial = nw.editor_defaults()
+        self.assertEqual((initial["language"], initial["mode"]), ("zhCN", "Full"))
+        editor = Mock(s=nw.settings(dict(language="koKR", mode="Feet", contentScale=95)))
+        with patch("desktop.messagebox.askyesno", return_value=True):
+            Editor.reset(editor)
+        editor.replace.assert_called_once_with(initial)
+        for lang in nw.LANGS:
+            for mode in nw.MODES:
+                editor.s.update(language=lang, mode=mode)
+                Editor.standard(editor)
+                actual = editor.replace.call_args.args[0]
+                self.assertEqual(actual, initial | dict(language=lang, mode=mode))
+                self.assertFalse(actual["namedBosses"])
+                self.assertEqual(actual["hidden"], [])
+                standard = nw.settings(nw.package_settings(lang, mode))
+                self.assertEqual(nw.effective(actual), nw.effective(standard | dict(namedBosses=False)))
+        self.assertEqual(nw.settings({"mode": "Map"})["contentScale"], 100)
+
     def setUp(self):
         self.original = styles.defaults("edge")
         self.draft = ui.TargetDraft(self.original)

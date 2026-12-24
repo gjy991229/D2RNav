@@ -160,6 +160,7 @@ class PackageTests(unittest.TestCase):
             expected.update(prefix+mode for prefix in ("advanced-","editor-standard-","monsters-only-"))
             expected.update(("no-monsters-" + mode, "custom-" + mode))
         self.assertEqual(checks.keys(), expected)
+        self.assertEqual(checks["Full"]["exe"], checks[f"D2RNav-{VERSION}-zhCN-Full.zip"]["exe"])
         self.assertEqual(checks["all-hidden"]["exe"], checks["no-monsters-Full"]["exe"])
         for key in ("only-positions", "positions-lightning"):
             self.assertEqual(checks[key]["files"], 155, key)

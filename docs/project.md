@@ -1,4 +1,4 @@
-# D2RNav 4.1.2 · 构建与验证
+# D2RNav 4.2.0 · 构建与验证
 
 [安装](../README.md) · [自定义工具](../developer/README.md) · [中文 Full 基线](../tools/bin_full/README.md) · [历史 Grid 回放](../tools/grid/README.md)
 
@@ -16,21 +16,21 @@ python -B -m unittest tools.bin_full.test_build tools.bin_full.compute.test_port
 python -B -m unittest tools.display.test_monster_labels tools.display.test_advanced tools.display.test_file_plan tools.display.test_settings_canvas tools.display.test_desktop_targets tools.display.test_adaptive_atlas
 python -B -m tools.pixel.release --jobs 3
 python -B -m tools.pixel.verify
-python -B tools/display/build_exe.py --output artifacts/v4.1.2/developer
-python -B -m tools.grid.check_builder --exe artifacts/v4.1.2/developer/D2RNavBuilder.exe --packages artifacts/v4.1.2/pixel/packages --out artifacts/v4.1.2/developer/validation-4.1.2.json --seed 95039
+python -B tools/display/build_exe.py --output artifacts/v4.2.0/developer
+python -B -m tools.grid.check_builder --exe artifacts/v4.2.0/developer/D2RNavBuilder.exe --packages artifacts/v4.2.0/pixel/packages --out artifacts/v4.2.0/developer/validation-4.2.0.json --seed 95039
 ```
 
 1. [bundle](../tools/grid/bundle.py) 从固定输入生成 `artifacts/grid/studio/render.zip`。保留整合和纯导航两套 BIN、Grid、全局衰减以及 UI 模板。直接重建时无需提取旧发行包。
-2. [Pixel1024](../tools/pixel/README.md) 独立生成三语言四模式 ZIP。`tools.pixel.verify` 核对每个文件、布局、计算和图形着色器，输出在 `artifacts/v4.1.2/pixel/packages`。编辑器只内置模板、资源和计算程序，导出时编译像素着色器。
+2. [Pixel1024](../tools/pixel/README.md) 独立生成三语言四模式 ZIP。`tools.pixel.verify` 核对每个文件、布局、计算和图形着色器，输出在 `artifacts/v4.2.0/pixel/packages`。编辑器只内置模板、资源和计算程序，导出时编译像素着色器。
 3. [check_builder](../tools/grid/check_builder.py) 在隔离目录运行 EXE。标准预设逐项对照独立 ZIP，自定义配置与相同 JSON 的源码导出逐项对照，覆盖三语言自定义怪物名称、颜色、边框和词缀缩放。目录哈希使用排序后的相对路径、零字节和逐文件 SHA-256 原始摘要，忽略 ZIP 压缩参数及时间戳。
-4. 校验通过后，移走 `packages` 中的旧版 ZIP，将 `artifacts/v4.1.2/pixel/packages` 下的 12 个 ZIP、manifest.json、SHA256SUMS 同步至 `packages`。将 EXE、它的独立 SHA256SUMS 和验证 JSON 放入 `developer`。运行 `python -B -m unittest tools.bin_full.test_packages` 复查仓库中的实际文件。此项只需要 Python 标准库。
+4. 校验通过后，移走 `packages` 中的旧版 ZIP，将 `artifacts/v4.2.0/pixel/packages` 下的 12 个 ZIP、manifest.json、SHA256SUMS 同步至 `packages`。将 EXE、它的独立 SHA256SUMS 和验证 JSON 放入 `developer`。运行 `python -B -m unittest tools.bin_full.test_packages` 复查仓库中的实际文件。此项只需要 Python 标准库。
 
 ## 当前生产路径
 
 [Pixel1024](../tools/pixel/README.md) 通过原版玩家图标进行地图绘制。配套的顶点程序与像素程序必须同时使用，无需替换 Units 图集。地图模式将字体压入着色器常量，其他模式使用 HUD 双密度字库。
 
 - 三语言四模式标准包和编辑器标准预设共用 [NAMED_BOSSES](../scripts/wayfinder/core/captions.py)。仅隐藏血鸦、女伯爵、安达莉尔、母牛之王和墨菲斯托的导航箭头与标签。召唤者（154）、尼拉塞克（155）和罗达门特（157）归入任务目标，默认指路。区域入口、小站和实时怪物标记独立控制。红门区域 133–136 的基础导航表为空。
-- 编辑器初始配置使用原尺寸并显示全部预设导航目标。复现标准 ZIP 时，在对应语言和模式中加入 `"contentScale": 80, "statusDetails": false, "namedBosses": false`，等效的单项隐藏列表为 `[141, 142, 143, 145, 166]`。修改默认名单后须同步重建十二包和编辑器，复查标准预设的导出结果。
+- 编辑器首次启动、重置和空 JSON 导出均使用简中 Full 标准预设。复现标准 ZIP 时，在对应语言和模式中加入 `"contentScale": 80, "statusDetails": false, "namedBosses": false`，等效的单项隐藏列表为 `[141, 142, 143, 145, 166]`。修改默认名单后须同步重建十二包和编辑器，复查标准预设的导出结果。
 
 - 导航由 BIN 计算。低、中、高 VFX 通常走 Grid 怪物表，极高通常走 BIN。导航段与怪物段独立传输，UI 使用 T44 或 T48 中相应的有效结果。
 - 三个 HUD 模式各有 158 项。键鼠、手柄使用独立 HUD 入口与同一个导航层。Map 有 153 项，省略三个 HUD 布局及两份全屏字体图集。四模式的怪物标记随原生地图开关。各模式使用[最高匹配难度](destinations.md)保底，不覆盖楼梯预设。

@@ -6,7 +6,7 @@ Navigation and monster markers for Diablo II: Resurrected on Windows, HD graphic
 
 Normal, Nightmare and Hell share one solver. If several layouts match the entrance, navigation favors the highest matching difficulty. This can occasionally point to the wrong exit on Normal or Nightmare. Lower difficulties have been tested offline.
 
-## [Version 4.1.2](VERSION) · [GitHub](https://github.com/gjy991229/D2RNav/releases) · [Gitee](https://gitee.com/garyi7e/D2RNav/releases)
+## [Version 4.2.0](VERSION) · [GitHub](https://github.com/gjy991229/D2RNav/releases) · [Gitee](https://gitee.com/garyi7e/D2RNav/releases)
 
 Navigation clears the previous seed when a new game is detected and keeps it during travel within the same game. Monster names and affixes now scale more smoothly. Re-export custom packages with the updated builder.
 
@@ -18,10 +18,10 @@ Choose **one ZIP** by navigation mode and language. Each includes monster marker
 
 | Mode | 简体中文 · zhCN | English · enUS | 한국어 · koKR |
 |---|---|---|---|
-| Full | [zhCN · Full](packages/D2RNav-4.1.2-zhCN-Full.zip) | [enUS · Full](packages/D2RNav-4.1.2-enUS-Full.zip) | [koKR · Full](packages/D2RNav-4.1.2-koKR-Full.zip) |
-| Map | [zhCN · Map](packages/D2RNav-4.1.2-zhCN-Map.zip) | [enUS · Map](packages/D2RNav-4.1.2-enUS-Map.zip) | [koKR · Map](packages/D2RNav-4.1.2-koKR-Map.zip) |
-| Head | [zhCN · Head](packages/D2RNav-4.1.2-zhCN-Head.zip) | [enUS · Head](packages/D2RNav-4.1.2-enUS-Head.zip) | [koKR · Head](packages/D2RNav-4.1.2-koKR-Head.zip) |
-| Feet | [zhCN · Feet](packages/D2RNav-4.1.2-zhCN-Feet.zip) | [enUS · Feet](packages/D2RNav-4.1.2-enUS-Feet.zip) | [koKR · Feet](packages/D2RNav-4.1.2-koKR-Feet.zip) |
+| Full | [zhCN · Full](packages/D2RNav-4.2.0-zhCN-Full.zip) | [enUS · Full](packages/D2RNav-4.2.0-enUS-Full.zip) | [koKR · Full](packages/D2RNav-4.2.0-koKR-Full.zip) |
+| Map | [zhCN · Map](packages/D2RNav-4.2.0-zhCN-Map.zip) | [enUS · Map](packages/D2RNav-4.2.0-enUS-Map.zip) | [koKR · Map](packages/D2RNav-4.2.0-koKR-Map.zip) |
+| Head | [zhCN · Head](packages/D2RNav-4.2.0-zhCN-Head.zip) | [enUS · Head](packages/D2RNav-4.2.0-enUS-Head.zip) | [koKR · Head](packages/D2RNav-4.2.0-koKR-Head.zip) |
+| Feet | [zhCN · Feet](packages/D2RNav-4.2.0-zhCN-Feet.zip) | [enUS · Feet](packages/D2RNav-4.2.0-enUS-Feet.zip) | [koKR · Feet](packages/D2RNav-4.2.0-koKR-Feet.zip) |
 
 ## Installation
 
@@ -35,9 +35,9 @@ Choose **one ZIP** by navigation mode and language. Each includes monster marker
 - **Map** follows the automap. The center, upper-left and upper-right layouts stabilize labels and markers as you move. Closing the map hides both navigation and monster markers.
 - **Head** and **Feet** place directions above or below your character.
 
-All four standard modes draw navigation labels, arrows and monster markers at 80% of the editor's default size. Monster positions retain the original map projection.
+The editor and all four standard modes use 80% scale for navigation labels, arrows and monster markers. Monster positions retain the original map projection.
 
-Standard packages show directions to the Summoner, Nihlathak and Radament. They hide navigation arrows and labels only for Blood Raven, the Countess, Andariel, the Cow King and Mephisto. Area entrances and live monster markers remain visible. The editor shows all preset navigation targets by default. The six Uber bosses have no preset navigation targets.
+Standard packages show directions to the Summoner, Nihlathak and Radament. They hide navigation arrows and labels only for Blood Raven, the Countess, Andariel, the Cow King and Mephisto. Area entrances and live monster markers remain visible. The editor uses the same settings on first launch and reset. You can enable named boss directions manually. The six Uber bosses have no preset navigation targets.
 
 Pixel1024 uses the original automap icons. The standard preset shows a red dot only for errors. Monster markers follow automap visibility. Arrows show direction and cannot route around walls. Navigation may take time to acquire a position after loading.
 

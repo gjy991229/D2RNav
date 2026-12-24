@@ -140,7 +140,7 @@ def verify(seed=None, *, exe=EXE, packages=OUT, out=REPORT):
         profiles["monsters-only-" + mode] = dict(
             mode=mode, navigation=False, diagnostics=False, cowCache=False
         )
-        profiles["editor-standard-" + mode] = dict(mode=mode, namedBosses=False, contentScale=80, statusDetails=False)
+        profiles["editor-standard-" + mode] = renderer.editor_defaults("zhCN", mode)
         profiles["no-monsters-" + mode] = {"mode": mode, "monsters": False}
     profiles["custom-navigation"] = dict(
         monsters=False, diagnostics=False, bottom=168, rangeX=72, rangeY=95
