@@ -6,7 +6,7 @@ from functools import lru_cache
 from math import cos, sin
 
 from PIL import Image, ImageColor, ImageDraw, ImageFont
-from tools.bin_full.ui.build import DESCRIPTORS
+from tools.pixel import profiles, sdf
 from tools.display import advanced, monster_labels
 
 if __package__:
@@ -26,57 +26,93 @@ def font(size, lang, face=None):
     return ImageFont.truetype(str(path), size)
 
 
-@lru_cache(maxsize=1)
-def _monster_glyphs():
+@lru_cache(maxsize=3)
+def _bank(lang):
+    local = profiles.ASSETS / lang / "markers.bin"
+    if local.is_file():
+        return local.read_bytes()
     with zipfile.ZipFile(nw.ASSETS / "render.zip") as assets:
-        return assets.read("glyphs.bin")
+        return assets.read(f"pixel/{lang}/markers.bin")
 
 
-@lru_cache(maxsize=96)
-def _sample(lang, title, value, hue, braid, size, plate, plate_color, frame_color):
-    # Read the exported cells directly. This keeps long Latin names, original
-    # Chinese strokes, and unsupported font errors consistent with the export.
-    key = str(title)
-    profile = monster_labels.DEFAULT_PROFILE | dict(
-        language=lang, hiddenMonsterNames=[i for i in monster_labels.IDS if i != title],
-        monsterLabels={lang: {key: value}}, monsterLabelColors={key: hue},
-        monsterLabelFrames={key: braid}, monsterLabelSize=size,
-    )
-    monster_labels.validate(profile)
-    rows = monster_labels.artwork(_monster_glyphs(), profile)
-    lane = (DESCRIPTORS + title) * 4
-    first, count = rows[lane + 2:lane + 4]
-    picture = Image.new("RGBA", (count * 24 + 12, 36))
+@lru_cache(maxsize=384)
+def _ink(tile, rgb, width, height, zoom):
+    """Interpolate distances first, then apply markers.hlsli lineInk at display size."""
+    codes = [(word >> shift) & 15 for word in tile for shift in range(0, 32, 4)]
+    field = Image.new("F", (24, 24))
+    field.putdata(codes)
+    field = field.transform((width, height), Image.Transform.EXTENT,
+                            (0, 0, width/zoom, height/zoom), Image.Resampling.BILINEAR)
+    pixels = []
+    for q in field.get_flattened_data() if hasattr(field, "get_flattened_data") else field.getdata():
+        dist = (q - 7.5)*.2
+        fill = min(1, max(0, (dist+.075)*max(.5, zoom)+.5))
+        alpha = min(1, max(0, (dist+1)*max(1, zoom)+.5))
+        t = fill / alpha if alpha else 0
+        pixels.append((*[round(c*t + edge*(1-t)) for c, edge in zip(rgb, (.255, .51, 1.02))],
+                       round(255*alpha)))
+    image = Image.new("RGBA", (width, height))
+    image.putdata(pixels)
+    return image
+
+
+def _strip(s, cells, zoom, braid=False):
+    height = max(1, round(24*zoom))
+    pad = round(height/4)
+    widths = [max(1, round(height*units/24)) for _, _, units in cells]
+    picture = Image.new("RGBA", (sum(widths)+2*pad, height+2*pad))
+    edge = round(height/12)
     ImageDraw.Draw(picture).rounded_rectangle(
-        (2, 4, picture.width - 3, 31), radius=4, fill=(*ImageColor.getrgb(plate_color), round(255 * plate / 100))
-    )
-    rgb = ImageColor.getrgb(hue)
-    for g in range(count):
-        start = rows[(DESCRIPTORS + first + g) * 4]
-        for i in range(24 * 24):
-            sub = start + i
-            code = (rows[sub // 8] >> (4 * (sub % 8))) & 15
-            if not code:
-                continue
-            color = (3, 4, 7, 179) if code == 15 else (
-                *(round(c * (code - 1) / 13) for c in rgb), 255
-            )
-            picture.putpixel((6 + 24 * g + i % 24, 6 + i // 24), color)
+        (edge, 2*edge, picture.width-edge-1, picture.height-2*edge-1), radius=4,
+        fill=(*ImageColor.getrgb(s["monsterPlateColor"]), round(255*s["monsterPlate"]/100)))
+    x = pad
+    for (tile, rgb, _), width in zip(cells, widths):
+        picture.alpha_composite(_ink(tile, rgb, width, height, zoom), (x, pad))
+        x += width
     if braid:
-        frame = monster_labels.frame_image(count)
-        if frame_color:
-            overlay = Image.new("RGBA", frame.size, frame_color)
+        frame = monster_labels.frame_image(len(cells)).resize(picture.size, Image.Resampling.NEAREST)
+        if s["frameTint"]:
+            overlay = Image.new("RGBA", frame.size, s["frameColor"])
             overlay.putalpha(frame.getchannel("A"))
             frame = overlay
         picture.alpha_composite(frame)
     return picture
 
 
-def title_sample(s, title):
-    return _sample(s["language"], title, monster_labels.name(s, title),
-                   monster_labels.color(s, title), monster_labels.framed(s, title),
-                   s["monsterLabelSize"], s["monsterPlate"], s["monsterPlateColor"],
-                   s["frameColor"] if s["frameTint"] else None)
+def title_sample(s, title, zoom=1):
+    monster_labels.validate(s)
+    width = monster_labels.cells(monster_labels.name(s, title))
+    tiles = sdf.title_tiles(_bank(s["language"]), s, title, width)
+    rgb = ImageColor.getrgb(monster_labels.color(s, title))
+    return _strip(s, [(tile, rgb, 24) for tile in tiles], zoom, monster_labels.framed(s, title))
+
+
+def _affix_sample(s, zoom):
+    bank = _bank(s["language"])
+    cells = []
+
+    def add(index, override=None):
+        hue, tile = sdf.symbol_tile(bank, index)
+        rgb = ImageColor.getrgb(override) if override else tuple((hue >> k) & 255 for k in (0, 8, 16))
+        cells.append((tile, rgb, 12 if index in (15, 20, 21) else 24))
+
+    if s["family"]:
+        add(16, s["familyColor"] if s["familyTint"] else None)
+    if s["auras"] and s["auraMask"] & 2:
+        add(20)
+        add(18, s["signalColors"].get("auraMask.1"))
+        add(21)
+    # Sample curse/lightning and fire/cold with the same masks as the shader.
+    for enabled, key, samples in (("affixes", "affixMask", ((0, 0), (4, 5))),
+                                  ("immunities", "immuneMask", ((2, 6), (4, 7)))):
+        if not s[enabled]:
+            continue
+        visible = [(bit, glyph) for bit, glyph in samples if s[key] & (1 << bit)]
+        if visible and cells:
+            add(15)
+        for bit, glyph in visible:
+            add(glyph, s["signalColors"].get(f"{key}.{bit}"))
+    return _strip(s, cells, zoom) if cells else None
 
 
 @lru_cache(maxsize=3)
@@ -135,8 +171,8 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
     def point(x, y, r, c):
         d.ellipse((x - r, y - r, x + r, y + r), fill=c)
 
-    def plate(x, y, txt, col, alpha=1, sz=21, bg=0.74, face=None, accents=None):
-        sz *= advanced.monster_scale(s)/100 if accents else content
+    def plate(x, y, txt, col, alpha=1, sz=21, bg=0.74, face=None):
+        sz *= content
         f = font(max(10, round(sz * k)), lang, face)
         tw = f.getlength(txt) / 2 + 5 * content
         th = max(8, sz * k * 0.7 + 2 * content)
@@ -144,20 +180,14 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
         y = min(h - th, max(th, y))
         d.rounded_rectangle(
             (x - tw, y - th, x + tw, y + th),
-            radius=3 if accents or s["corners"]=="round" else 0 if s["corners"]=="square" else 2,
-            fill=tint(s["monsterPlateColor" if accents else "plateColor"], alpha * bg),
+            radius=3 if s["corners"]=="round" else 0 if s["corners"]=="square" else 2,
+            fill=tint(s["plateColor"], alpha * bg),
         )
-        if accents:
-            start = x - f.getlength(txt) / 2
-            for part, hue in accents:
-                d.text((start, y), part, font=f, fill=tint(hue, alpha), anchor="lm")
-                start += f.getlength(part)
-        else:
-            opacity = alpha*s["labelAlpha"]/100
-            if s["shadow"]:
-                d.text((x+1,y+1), txt, font=f, fill=tint(s["effectColor"],opacity*.72), anchor="mm")
-            d.text((x, y), txt, font=f, fill=tint(col, opacity), anchor="mm",
-                   stroke_width=int(s["outline"]), stroke_fill=tint(s["effectColor"],opacity))
+        opacity = alpha*s["labelAlpha"]/100
+        if s["shadow"]:
+            d.text((x+1,y+1), txt, font=f, fill=tint(s["effectColor"],opacity*.72), anchor="mm")
+        d.text((x, y), txt, font=f, fill=tint(col, opacity), anchor="mm",
+               stroke_width=int(s["outline"]), stroke_fill=tint(s["effectColor"],opacity))
 
     mx, my = (
         (cx, cy)
@@ -279,33 +309,13 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
                     ],
                     fill=tint(s["crownColor"] if advanced.tinted(s,"crown") else "#ffc74f", elite),
                 )
-            parts = {
-                "zhCN": ["恶", "(审)", "诅电", "火冰"],
-                "enUS": ["D", "(Cv)", "Cu Lt", "Fi Co"],
-                "koKR": ["악", "(선)", "저전", "화냉"],
-            }[lang]
-            hues = s["signalColors"]
-            gold = "#ffc879"
-            accents = [(parts[0], s["familyColor"] if s["familyTint"] else gold)] if s["family"] else []
-            if s["auras"] and s["auraMask"] & 2:
-                accents.append((parts[1], hues.get("auraMask.1", gold)))
-            for i, key, masks in [(2, "affixMask", (1, 16)), (3, "immuneMask", (4, 16))]:
-                if not s["affixes" if i == 2 else "immunities"]:
-                    continue
-                cells = parts[i].split() if lang == "enUS" else list(parts[i])
-                first = True
-                for symbol, bit in zip(cells, masks):
-                    if not s[key] & bit:
-                        continue
-                    if first and accents:
-                        accents.append((" | ", gold))
-                    elif not first and lang == "enUS":
-                        accents.append((" ", gold))
-                    accents.append((symbol, hues.get(f"{key}.{bit.bit_length()-1}", gold)))
-                    first = False
-            words = "".join(text for text, _ in accents)
-            if words:
-                plate(bx, by - 31 * f, words, gold, a*s["lineAlpha"]/100, 19*s["lineScale"]/100, s["monsterPlate"] / 100, accents=accents)
+            def badge(sample, tx, ty, alpha):
+                sample.putalpha(sample.getchannel("A").point(lambda v: int(v*a*alpha/100)))
+                ink.alpha_composite(sample, (round(tx-sample.width/2), round(ty-sample.height/2)))
+
+            line = _affix_sample(s, max(.48, artwork*s["lineScale"]/100))
+            if line is not None:
+                badge(line, bx, by - 29*f, s["lineAlpha"])
             x, y = mx + 222 * f, my - 48 * f
             if s["bosses"]:
                 point(
@@ -319,12 +329,7 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
             for title, tx, ty in ((2, bx, by + 33 * f), (6, x, y + 33 * f)):
                 if not widths[title - 1]:
                     continue
-                sample = title_sample(s, title)
-                zoom = max(.48, artwork)
-                badge = sample.resize((round(sample.width * zoom), round(sample.height * zoom)),
-                                      Image.Resampling.LANCZOS)
-                badge.putalpha(badge.getchannel("A").point(lambda v: int(v * a * s["titleAlpha"]/100)))
-                ink.alpha_composite(badge, (round(tx - badge.width / 2), round(ty - badge.height / 2)))
+                badge(title_sample(s, title, max(.48, artwork)), tx, ty, s["titleAlpha"])
     mode = s["mode"]
     rx = cx * s["rangeX"] * 0.01
     ry = cy * s["rangeY"] * 0.01

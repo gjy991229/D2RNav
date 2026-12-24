@@ -187,8 +187,8 @@ class MonsterNames(tk.Toplevel):
         border = self.draft["monsterLabelFrames"].get(key)
         self.border.current(0 if border is None else 1 if border else 2)
         try:
-            badge = grid_preview.title_sample(self.draft, self.current)
-            self.preview = ImageTk.PhotoImage(badge.resize((badge.width * 2, badge.height * 2)))
+            badge = grid_preview.title_sample(self.draft, self.current, zoom=2)
+            self.preview = ImageTk.PhotoImage(badge)
             self.sample.configure(image=self.preview)
             self.status.configure(text=f"已用 {monster_labels.cells(value)} / 6 格，每格可放一个汉字或两个半角字符", fg=MUTE)
         except (ValueError, OSError) as exc:

@@ -135,7 +135,8 @@ class Templates(unittest.TestCase):
                 atlas,widths,hd = font(json.dumps(fields if s["navigation"] and s["labels"] else {}))
                 runs = nw.sprite(archive,atlas,None,hd,b"",navigation=False)
                 ui = pixel_editor.specialize(nw, profiles.source(s["language"], s["mode"])[0], s)
-                artwork = nw.text_rows(archive,s) if s["monsters"] else []
+                layout = json.loads(archive.read("pixel/" + s["language"] + "/layout.json"))
+                artwork = pixel_editor.marker_data(nw, s, archive, layout)
                 sources,files = nw.file_plan(s,archive)
                 return ui,artwork,sources,files,atlas,hd
 

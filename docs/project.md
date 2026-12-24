@@ -1,4 +1,4 @@
-# D2RNav 4.1.1 · 构建与验证
+# D2RNav 4.1.2 · 构建与验证
 
 [安装](../README.md) · [自定义工具](../developer/README.md) · [中文 Full 基线](../tools/bin_full/README.md) · [历史 Grid 回放](../tools/grid/README.md)
 
@@ -12,18 +12,18 @@
 
 ```powershell
 python -B -m tools.grid.bundle
-python -B -m unittest tools.bin_full.test_build tools.bin_full.compute.test_portable tools.bin_full.compute.test_destinations tools.bin_full.ui.test_units tools.pixel.test_release
+python -B -m unittest tools.bin_full.test_build tools.bin_full.compute.test_portable tools.bin_full.compute.test_destinations tools.bin_full.ui.test_units tools.pixel.test_release tools.pixel.test_affix_render
 python -B -m unittest tools.display.test_monster_labels tools.display.test_advanced tools.display.test_file_plan tools.display.test_settings_canvas tools.display.test_desktop_targets tools.display.test_adaptive_atlas
 python -B -m tools.pixel.release --jobs 3
 python -B -m tools.pixel.verify
-python -B tools/display/build_exe.py --output artifacts/v4.1.1/developer
-python -B -m tools.grid.check_builder --exe artifacts/v4.1.1/developer/D2RNavBuilder.exe --packages artifacts/v4.1.1/pixel/packages --out artifacts/v4.1.1/developer/validation-4.1.1.json --seed 95039
+python -B tools/display/build_exe.py --output artifacts/v4.1.2/developer
+python -B -m tools.grid.check_builder --exe artifacts/v4.1.2/developer/D2RNavBuilder.exe --packages artifacts/v4.1.2/pixel/packages --out artifacts/v4.1.2/developer/validation-4.1.2.json --seed 95039
 ```
 
 1. [bundle](../tools/grid/bundle.py) 从固定输入生成 `artifacts/grid/studio/render.zip`。保留整合和纯导航两套 BIN、Grid、全局衰减以及 UI 模板。直接重建时无需提取旧发行包。
-2. [Pixel1024](../tools/pixel/README.md) 独立生成三语言四模式 ZIP。`tools.pixel.verify` 核对每个文件、布局、计算和图形着色器，输出在 `artifacts/v4.1.1/pixel/packages`。编辑器只内置模板、资源和计算程序，导出时编译像素着色器。
-3. [check_builder](../tools/grid/check_builder.py) 在隔离目录运行 EXE。标准预设逐项对照独立 ZIP，自定义配置与相同 JSON 的源码导出逐项对照。目录哈希使用排序后的相对路径、零字节和逐文件 SHA-256 原始摘要，忽略 ZIP 压缩参数及时间戳。
-4. 校验通过后，移走 `packages` 中的旧版 ZIP，将 `artifacts/v4.1.1/pixel/packages` 下的 12 个 ZIP、manifest.json、SHA256SUMS 同步至 `packages`。将 EXE、它的独立 SHA256SUMS 和验证 JSON 放入 `developer`。运行 `python -B -m unittest tools.bin_full.test_packages` 复查仓库中的实际文件。此项只需要 Python 标准库。
+2. [Pixel1024](../tools/pixel/README.md) 独立生成三语言四模式 ZIP。`tools.pixel.verify` 核对每个文件、布局、计算和图形着色器，输出在 `artifacts/v4.1.2/pixel/packages`。编辑器只内置模板、资源和计算程序，导出时编译像素着色器。
+3. [check_builder](../tools/grid/check_builder.py) 在隔离目录运行 EXE。标准预设逐项对照独立 ZIP，自定义配置与相同 JSON 的源码导出逐项对照，覆盖三语言自定义怪物名称、颜色、边框和词缀缩放。目录哈希使用排序后的相对路径、零字节和逐文件 SHA-256 原始摘要，忽略 ZIP 压缩参数及时间戳。
+4. 校验通过后，移走 `packages` 中的旧版 ZIP，将 `artifacts/v4.1.2/pixel/packages` 下的 12 个 ZIP、manifest.json、SHA256SUMS 同步至 `packages`。将 EXE、它的独立 SHA256SUMS 和验证 JSON 放入 `developer`。运行 `python -B -m unittest tools.bin_full.test_packages` 复查仓库中的实际文件。此项只需要 Python 标准库。
 
 ## 当前生产路径
 
@@ -43,7 +43,7 @@ python -B -m tools.grid.check_builder --exe artifacts/v4.1.1/developer/D2RNavBui
 
 ## 离线验证边界
 
-4.1.1 在 RTX 3070 和 UHD 770 上各通过 91 项 D3D12 管线创建检查，覆盖 12 个包的 84 个 UI 排列、三语言的 6 个 BIN/Grid 计算程序和 1 个全局衰减程序。复查时安装 VS 2022 Community 的 x64 C++ 工具，另备原版 `vs_fullscreen_v.bin`，运行 `python -B -m tools.pixel.verify --gpu`。这一步只创建管线。
+4.1.2 在 RTX 3070 和 UHD 770 上各通过 91 项 D3D12 管线创建检查，覆盖 12 个包的 84 个 UI 排列、三语言的 6 个 BIN/Grid 计算程序和 1 个全局衰减程序。复查时安装 VS 2022 Community 的 x64 C++ 工具，另备原版 `vs_fullscreen_v.bin`，运行 `python -B -m tools.pixel.verify --gpu`。这一步只创建管线。
 
 4.0.0 使用本地 D3D12 回放器加载简中成品 BIN，两张显卡各通过 788 帧。包括[读图与牛场往返、路线缓存](../tools/grid/check_seed_recovery.py) 560 和 72 帧，以及[小站落点、共用入口、缓存冲突](../tools/grid/check_destinations.py) 98、18 和 40 帧。校验内容是构造输入下的导航数据及缓存。另对照原版 HUD，12 个包均通过键鼠和手柄布局检查。
 

@@ -1,4 +1,4 @@
-# D2RNav 整合版编辑器 · 4.1.1
+# D2RNav 整合版编辑器 · 4.1.2
 
 本版使用 [Pixel1024](../tools/pixel/README.md) 的原版地图图标与 1024 个共用位置槽。四种模式均不覆盖自动地图图集或最终合成着色器。点击底部「导出清单」可查看文件明细。[完整配置说明](../docs/editor-options.md)
 
@@ -75,4 +75,4 @@
 
 ## 文件命名
 
-编辑器单独提供。十二个 ZIP 按 `D2RNav-4.1.1-zhCN-Full.zip` 格式命名。语言取 zhCN、enUS、koKR，模式取 Full、Map、Head、Feet。各包内均为 D2RNav 松散模组目录。
+编辑器单独提供。十二个 ZIP 按 `D2RNav-4.1.2-zhCN-Full.zip` 格式命名。语言取 zhCN、enUS、koKR，模式取 Full、Map、Head、Feet。各包内均为 D2RNav 松散模组目录。

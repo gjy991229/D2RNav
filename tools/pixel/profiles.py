@@ -45,7 +45,7 @@ def assemble(mode, labels, widths, markers, font, table_bytes, glyphs, *, compac
         raise ValueError(mode)
     panel = mode in ("Head", "Feet")
     is_map = mode == "Map"
-    if len(markers) != 16 * (408 + 19 * glyphs) or table_bytes % 16 or len(font) % 16:
+    if (draw_monsters and len(markers) != 16 * (408 + 19 * glyphs)) or table_bytes % 16 or len(font) % 16:
         raise ValueError("Artwork and descriptors do not match")
     if not draw_monsters:
         markers = b""

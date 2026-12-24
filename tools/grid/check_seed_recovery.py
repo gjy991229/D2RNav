@@ -77,11 +77,7 @@ def cases():
 
 
 def bin_departures():
-    """BIN uses camera position to separate a fading town from a bare spawn.
-
-    Reuse the Grid fixture format and check(), without changing the legacy
-    Grid test's expectations. Only the first observation has a full room.
-    """
+    """Keep the lock through departures and even different tiles without an exit."""
     records = json.loads((HERE / "seed_cases.json").read_bytes())
     for case in records:
         if not case["name"].startswith("town-"):
@@ -90,19 +86,93 @@ def bin_departures():
         x, z, _ = case["anchor"]
         raw = town(case)
         lights = list(struct.iter_unpack("<3f", raw[20:]))
-        yield name+" spawn", g, raw, 1
+        yield name+" spawn", g, struct.pack("<I", 1)+raw[4:], 1
         yield name+" first step", g, frame(x+3, z+1, lights[:1]), 1
         yield name+" fading", g, frame(x+37, z+1, lights[:2]), 2
         yield name+" landing", g, frame(35169, 13059, lights[:2]+[(35168, 13058, 307.625)]), 1
         yield name+" field", g, frame(35169, 13059, [(35171, 13056, 25)]), 1
-        yield name+" bare spawn", None, town(case, empty=True), 1
-        yield name+" no stale route", None, frame(35169, 13059, [(35168, 13058, 307.625)]), 1
+        yield name+" bare spawn", g, town(case, empty=True), 1
+        yield name+" return", g, frame(35169, 13059, [(35168, 13058, 307.625)]), 1
     for act in (1, 2):
         a, b = [c for c in records if c["name"].startswith(f"town-{act}-")][:2]
         x, z, _ = b["anchor"]
-        yield "old town", a["seed"], town(a), 1
-        yield "changed town", None, frame(x+25, z+1, [b["anchor"]]), 1
-        yield "new town", b["seed"], town(b), 1
+        yield "old town", a["seed"], struct.pack("<I", 1)+town(a)[4:], 1
+        yield "changed anchor", a["seed"], frame(x+25, z+1, [b["anchor"]]), 1
+        yield "changed tiles without exit", a["seed"], town(b), 1
+
+
+def bin_environment(phase):
+    """Return b10 DWORD overrides, indexed as uint4 slots and components.
+
+    Apply after encoding each BIN fixture. A zero-only observation and
+    the camera on their own must not count as an exit.
+    """
+    if phase in ("exit", "lobby-exit"):
+        return {(52, 3): 0, (49, 0): 0 if phase == "exit" else 0x3f000000,
+                (53, 0): 0x43f9f333, (53, 2): 0x3dcccccd}
+    if phase in ("menu", "zero-only"):
+        return {(52, 3): 0}
+    return {(52, 3): 1}
+
+
+def bin_restart(previous, landing, *, menu_ticks=194, views=1):
+    """Yield phase, raw, tick increment and optional camera override.
+
+    Use bin_environment(phase) and keep both UAVs. Exit and menu have
+    no published packet. A return after a gap solves immediately.
+    """
+    if views not in (1, 2) or menu_ticks < 1:
+        raise ValueError("invalid transition")
+    _, _, x, z, _ = struct.unpack_from("<II3f", previous)
+    yield "exit", frame(0, 0, []), 1, -.0174524
+    for _ in range(views):
+        yield "menu", frame(x, z, [(x, z, 25)] * 34), menu_ticks, None
+    yield "landing", landing, 253, None
+
+
+def bin_sessions():
+    """Return case, phase, expected seed, raw, tick step and back.y.
+
+    None on exit, menu or probe means no newly published navigation.
+    Check the stored lock separately from previously written UAV bytes.
+    """
+    records = json.loads((HERE / "seed_cases.json").read_bytes())
+    previous = next(c for c in records if c["name"] == "town-4-1")
+    for dest in records:
+        if not (dest["name"].startswith("town-") or dest["name"] == "normal-4"):
+            continue
+        for views, duration in ((1, 194), (2, 2550)):
+            key = dest["name"], views
+            old, new = town(previous), town(dest)
+            yield key, "start", previous["seed"], struct.pack("<I", 1)+old[4:], 1, None
+            for label, raw, step, back in bin_restart(old, new, menu_ticks=duration, views=views):
+                expected = dest["seed"] if label == "landing" else None
+                yield key, label, expected, raw, step, back
+            yield key, "locked", dest["seed"], town(dest, empty=True), 1, None
+            # Preserve one frame of valid town evidence when leaving immediately.
+            yield key, "exit", None, frame(0, 0, []), 1, None
+            yield key, "probe", None, old, 1, None
+            yield key, "confirmed", previous["seed"], town(previous, empty=True), 1, None
+
+
+def bin_lobby():
+    """No selector camera. Include interrupted returns and same-position starts."""
+    records = {c["name"]: c for c in json.loads((HERE / "seed_cases.json").read_bytes())}
+    a = records["town-4-1"]
+    for name in ("normal-4", "town-1-2", "town-2-2", "normal-5"):
+        b = records[name]
+        for gap in (2, 3000):
+            key = name, gap
+            yield key, "start", a["seed"], struct.pack("<I", 1)+town(a)[4:], 1, None
+            yield key, "zero-only", a["seed"], town(a, empty=True), 1, None
+            yield key, "lobby-exit", None, frame(0, 0, []), 1, None
+            yield key, "probe", None, town(a), 1, None
+            yield key, "lobby", b["seed"], town(b), gap, None
+            yield key, "stable", b["seed"], town(b, empty=True), 1, None
+            yield key, "lobby-exit", None, frame(0, 0, []), 1, None
+            yield key, "probe", None, town(b), 1, None
+            yield key, "lobby-exit", None, frame(0, 0, []), 1, None
+            yield key, "back", a["seed"], town(a), gap, None
 
 
 def bin_loading():
@@ -219,6 +289,7 @@ def check_bin_loading(packets):
 def bin_route_cache():
     """Replay alternating map visits. Damage one word only after both slots fill.
 
+    Insert bin_restart() between "town" and "restart" before checking outputs.
     Same frame tuple as bin_loading(). Reset only the first frame of each
     trip. Cache entries are private and must never supersede a live beacon.
     """

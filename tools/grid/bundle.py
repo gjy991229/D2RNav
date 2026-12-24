@@ -31,8 +31,6 @@ def render_assets(z, native, work, sdk):
     if sha256(stock).hexdigest() != ui.STOCK_SHA:
         raise ValueError("Expected stock 95039 UI")
     z.writestr("ui.bin", stock)
-    ui.artwork()  # Check glyphs before embedding the unmodified descriptors.
-    z.write(resources.ASSETS / "glyphs.bin", "glyphs.bin")
     for lang in ("zhCN", "enUS", "koKR"):
         locale = ROOT / "tools/display/locales" / (lang + ".json")
         table = labels(None if lang == "zhCN" else locale)

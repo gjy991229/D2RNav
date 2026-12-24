@@ -4,10 +4,25 @@ from pathlib import Path
 import re
 import struct
 
-from tools.pixel import profiles
+from tools.pixel import profiles, sdf
 from tools.pixel.link import compile_package
 from tools.display import advanced, monster_labels, grid_link
 from tools.bin_full.ui import modes
+
+
+def marker_data(nw, s, z, layout):
+    if not s["monsters"]:
+        return b""
+    raw = z.read("pixel/" + s["language"] + "/markers.bin")
+    defaults = ("monsterLabelSize", "dangerFrame", "monsterLabelColors", "monsterLabelFrames")
+    if (list(monster_labels.widths(s)) == layout["titles"] and not s["monsterLabels"].get(s["language"])
+            and all(s[k] == nw.DEFAULT[k] for k in defaults)):
+        if all(s[k+"Color"] == advanced.DEFAULT[k+"Color"] for k in advanced.PALETTE):
+            return raw
+        rows = list(struct.unpack(f"<{len(raw)//4}I", raw))
+    else:
+        rows = sdf.artwork(raw, s)
+    return grid_link.pack(advanced.palette(rows, s))
 
 
 def inputs(nw, s, z):
@@ -33,13 +48,7 @@ def inputs(nw, s, z):
         table = len(starts)
         font = starts + packed("glyphPixels")
     cells = monster_labels.widths(s)
-    defaults = ("monsterLabelSize", "dangerFrame", "monsterLabelColors", "monsterLabelFrames")
-    if (list(cells) == layout["titles"] and not s["monsterLabels"].get(s["language"])
-            and all(s[k] == nw.DEFAULT[k] for k in defaults)):
-        raw = z.read(prefix + "markers.bin")
-        markers = grid_link.pack(advanced.palette(list(struct.unpack(f"<{len(raw)//4}I", raw)), s))
-    else:
-        markers = grid_link.pack(nw.text_rows(z, s))
+    markers = marker_data(nw, s, z, layout)
     return labels, widths, font, table, hd, markers, cells, layout
 
 
@@ -71,6 +80,9 @@ def diagnostics(t, s, color):
 
 
 def specialize(nw, t, s):
+    if s["monsters"] and s["lineScale"] != 100:
+        t = advanced.patch(t, "overrideHue,mapPixelsPerUnit.y)",
+                           f"overrideHue,mapPixelsPerUnit.y*{s['lineScale']/100:.4f})")
     # Restore the editor substitution points in the already specialized
     # reference source. Keep the new vertex ABI, packet reader and UV tail.
     panel = s["mode"] in ("Head","Feet")
@@ -181,6 +193,14 @@ def compile_files(nw, s, z, folder, work, progress):
     if (s | {"namedBosses": True}) != reference:
         program = specialize(nw,program,s)
     overlay = nw.d3dcompile.compile_resolve(extend("ui",program))
+    if mode == "Map" and markers:
+        # FXC can strip the unused caption tail when only monster markers
+        # remain. Accept only the exact marker bank or the full bank checked
+        # by the linker, never an arbitrary truncated constant buffer.
+        banks = [op[3] for op in grid_link.parts(overlay)[1]
+                 if grid_link.opcode(op) == 89 and op[2] == 7]
+        if banks == [len(markers) // 16]:
+            art = markers
     binary = compile_package(z.read("ui.bin"),overlay,art,nw.ASSETS/"shader_tool.exe",work,
                              restore=read("restore.hlsli"))
     (folder/nw.UI).write_bytes(binary)

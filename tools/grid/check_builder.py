@@ -205,6 +205,11 @@ def verify(seed=None, *, exe=EXE, packages=OUT, out=REPORT):
                              monsterLabelColors={"1": "#FFFFFF"}, monsterLabelSize=18),
         "long-names": dict(monsterLabels={"zhCN": {str(i): "六个中文字符" for i in range(1,22)}}),
     })
+    for lang, title, scale in (("zhCN", "幽魂", 80), ("enUS", "Wisp", 100), ("koKR", "유령", 60)):
+        profiles["scaled-affix-" + lang] = dict(
+            language=lang, monsterLabels={lang: {"1": title}}, lineScale=scale,
+            monsterLabelFrames={"1": True}, monsterLabelColors={"1": "#88E8FF"},
+        )
     print("seed", seed, flush=True)
     out.parent.mkdir(exist_ok=True, parents=True)
     with tempfile.TemporaryDirectory(prefix="D2RNav-验证-", dir=out.parent) as tmp:

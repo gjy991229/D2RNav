@@ -1,28 +1,11 @@
 // One active group solves navigation. All groups retain the
 // same x/y coverage for the native 8 x 4 light binning pass in z=0.
 #ifdef WF_BIN_PACKET
-// Town anchors fit below bit 31. This bit records a verified fade, so a
-// second, even thinner frame at the same camera is not a fresh bare spawn.
-static const uint TOWN_FADING=0x80000000u;
-// The packet reader already checked the clock and both integrity fields.
-// A departure can leave a bare anchor behind, even across a long load.
-bool leavingTown(uint g,uint marker,bool moved){
- // A real camp anchor has a fixed position in Act I. The two Act II
- // layouts share a position but use different marker types.
- uint previous=WF_WORD(224)&~TOWN_FADING;
- if(marker&&previous&&(marker<256u)==(previous<256u)&&previous!=marker)return false;
- uint act=WF_WORD(219),motion=WF_WORD(226);
- if(!moved&&(priorOk!=N_CONTINUOUS||act!=nowAct||!(WF_WORD(224)&TOWN_FADING)))return false;
- if(act!=nowAct&&!(sceneActs>>CLOSE_SITE_SHIFT&ACT_BITS))return false;
- return priorOk&&WF_WORD(223)==SEED_OK&&act>=1u&&act<=5u&&
-        WF_WORD(220)==proof(g,act)&&WF_WORD(238)==g&&
-        WF_WORD(230)==(proof(g,act)^WF_WORD(242)^motion);
-}
 void navigate(uint lane){
- uint marker=0;
  bool direct=false;
  uint entries;lights.GetDimensions(entries);
 #else
+static const bool needSeed=true;
 [numthreads(8,4,WORKERS/32)]
 void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
  if(any(group))return;
@@ -40,7 +23,12 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
   WF_WORD(WF_STATUS)=0;
 #endif
   mapStep=1;
-  stHash=0;landmarkIndex=0xffffffffu;gridFromTown=0;nearestRank=0xffffffffu;gridHash=0;ready=0;matching=0;alternate=0;phase=0;stage=0;found=0;failed=0;chosen=0xffffffff;maximum=0;evidenceHash=0;resumeAt=0;moreWork=0;face=4;anchor=0;nowAct=0;
+  landmarkIndex=0xffffffffu;stage=0;nowAct=0;face=4;stHash=0;
+  gridFromTown=0;nearestRank=0xffffffffu;gridHash=0;ready=0;alternate=0;phase=0;
+  found=0;failed=0;chosen=0xffffffff;maximum=0;evidenceHash=0;resumeAt=0;moreWork=0;anchor=0;
+#ifndef WF_BIN_PACKET
+  matching=0;
+#endif
   observed=0;floors=0;firstFloor=0xffffffffu;ranked=0;fullViews=0;useGuard=0;
   actIndex=0xffffffffu;actorIndex=0xffffffffu;
   siteIndex=0xffffffffu;sceneActs=0;
@@ -58,9 +46,10 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
     InterlockedMin(firstFloor,pairKey(tile));
     InterlockedAdd(floors,1);
    }else if(r>=128.625&&r<=152.625&&frac(r)==.625){
-    InterlockedAdd(observed,1);
+    if(needSeed)InterlockedAdd(observed,1);
    }else if(r==48.625||(((r>=224.625&&r<=228.625)||(r>=301.625&&r<=309.625)||r==175.625||r==176.625)&&frac(r)==.625)){
     observeAct(i,r,(r>=305.625?stationXZ(lights[k].xyz):worldXZ(lights[k].xyz))*.5);
+    if(!needSeed)continue;
     // This priority applies only to the town seed solver.
     uint priority=(r==175.625||r==176.625)?0:r<300?1:r<305?2:3;
     if(priority==3){
@@ -92,7 +81,6 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
    float r=lights[k+1].w;
 #ifdef WF_BIN_PACKET
    direct=r==48.625||(r>=175.625&&r<=228.625);
-   if(r==224.625||r==225.625)marker=uint(r);
 #endif
    if(r>=175.625&&r<=228.625){
     bool fixedTile=r<200;
@@ -136,7 +124,7 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
  GroupMemoryBarrierWithGroupSync();
  // A room may spawn its special tiles before the separate anchor entity.
  // Score the known camp layouts against occupancy before inverting any seed.
- if(!stage&&floors&&nowAct<=1){
+ if(!stage&&floors&&nowAct<=1&&(needSeed||!(sceneActs&ACT_BITS))){
   if(lane<40){
    uint2 t=unpackKey(camps[lane]);
    if(all(abs(int2(t)-int2(unpackKey(firstFloor)))<=int2(56,40))){
@@ -155,10 +143,8 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
   }
   GroupMemoryBarrierWithGroupSync();
  }
-#ifdef WF_BIN_PACKET
- if(!lane&&!stage)WF_WORD(224)&=~TOWN_FADING;
-#endif
- if(stage){
+ // Camp scoring also locates Act I without a direct marker.
+ if(needSeed&&stage){
   LOOP for(uint i=lane;i<961;i+=WORKERS)cells[i]=0;
   if(face>=4){
    LOOP for(uint i=lane;i<total&&i<65536;i+=WORKERS){
@@ -222,12 +208,10 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
    bool same=WF_WORD(221)==h&&WF_WORD(222)==evidenceHash;
    if(same && ((known&&WF_WORD(223)==SEED_OK)||(!known&&WF_WORD(223)==SEED_REJECTED)))stage=0;
 #ifdef WF_BIN_PACKET
-   if(face<4u&&direct)marker=anchor;
    // Apply the same locality test as observeAct. A town still streaming
    // out behind a distant landing must not launch an inversion there.
    float distance=sceneRange(float2(unpackKey(anchor))*5.f+(direct?3.f:2.5f));
-   if(distance>160.f){stage=0;WF_WORD(224)&=~TOWN_FADING;}
-   else if(stage&&known&&leavingTown(cached,marker,distance>(direct?.75f:2.f)))stage=2;
+   if(distance>160.f)stage=0;
 #endif
    if(stage){
     loadTownRules(face);
@@ -289,24 +273,22 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
      bool complete=present==ruleAt(3)&&extra==guardSize(face);
      if(complete)InterlockedOr(fullViews,1u<<view);
     }
-    // Verifying an existing seed needs no enumeration of missing tiles.
-    // A partial pair can support a prior but never qualify a new seed.
+#ifndef WF_BIN_PACKET
     uint cached=WF_WORD(217);
-#ifdef WF_BIN_PACKET
-    // Require both rooms and at least 16 bits after accounting for all
-    // model/start choices when checking a single pre-existing candidate.
-    bool verify=strong||(present&&extra&&mainSpace*checkSpace>=65536.*hypotheses*modelCount(face));
-#else
     bool verify=strong&&present==ruleAt(3)&&extra==guardSize(face);
-#endif
     if(verify&&WF_WORD(216)==SEED_KEY&&WF_WORD(218)==~cached&&confirmGame(cached,face))
      InterlockedOr(matching,1u<<view);
+#endif
    }
    GroupMemoryBarrierWithGroupSync();
    // A full room footprint resolves half-cell aliases before comparing
    // partial hypotheses that simply put whole rows outside the room.
    uint aligned=fullViews?fullViews:ready;
+#ifdef WF_BIN_PACKET
+   const bool reuse=false;
+#else
    bool reuse=countbits(aligned)==1&&(matching&aligned)!=0;
+#endif
    if(!reuse&&aligned){
 #ifdef WF_BIN_PACKET
     // Keep QR stores outside the view loops. The in-loop version failed
@@ -334,8 +316,9 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
     }
 #endif
    }
-   // Keep the confirmed fingerprint when the view is too weak to solve.
-   if(!lane&&!aligned&&(stage==2u||matching))stage=0;
+#ifndef WF_BIN_PACKET
+   if(!lane&&!aligned&&matching)stage=0;
+#endif
    if(!lane&&stage){
     bool unique=found&&maximum==chosen;
     bool pending=moreWork&&!failed&&(!found||unique);
@@ -360,7 +343,7 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
      WF_WORD(223)=SEED_OK;
 #ifdef WF_BIN_PACKET
      // Word 224 is only needed for an alternate grid while unseeded.
-     WF_WORD(224)=marker|((reuse&&!fullViews)?TOWN_FADING:0u);
+     WF_WORD(224)=0;
 #endif
     }else{
      WF_WORD(216)=0;

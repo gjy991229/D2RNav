@@ -6,9 +6,9 @@ Navigation and monster markers for Diablo II: Resurrected on Windows, HD graphic
 
 Normal, Nightmare and Hell share one solver. If several layouts match the entrance, navigation favors the highest matching difficulty. This can occasionally point to the wrong exit on Normal or Nightmare. Lower difficulties have been tested offline.
 
-## [Version 4.1.1](VERSION) · [GitHub](https://github.com/gjy991229/D2RNav/releases/tag/v4.1.1) · [Gitee](https://gitee.com/garyi7e/D2RNav/releases/tag/v4.1.1)
+## [Version 4.1.2](VERSION) · [GitHub](https://github.com/gjy991229/D2RNav/releases) · [Gitee](https://gitee.com/garyi7e/D2RNav/releases)
 
-Fixes missing navigation labels on some DLSS presets. You can switch DLSS presets or adjust the render scale without changing packages. Re-export custom packages with the updated builder.
+Navigation clears the previous seed when a new game is detected and keeps it during travel within the same game. Monster names and affixes now scale more smoothly. Re-export custom packages with the updated builder.
 
 All 12 packages and the editor use camera positioning and recover map seeds in all five acts. They preserve the original player definitions and select a monster source according to the active lighting path. The game UI draws both navigation and monster markers. Immunities can change during combat.
 
@@ -18,10 +18,10 @@ Choose **one ZIP** by navigation mode and language. Each includes monster marker
 
 | Mode | 简体中文 · zhCN | English · enUS | 한국어 · koKR |
 |---|---|---|---|
-| Full | [zhCN · Full](packages/D2RNav-4.1.1-zhCN-Full.zip) | [enUS · Full](packages/D2RNav-4.1.1-enUS-Full.zip) | [koKR · Full](packages/D2RNav-4.1.1-koKR-Full.zip) |
-| Map | [zhCN · Map](packages/D2RNav-4.1.1-zhCN-Map.zip) | [enUS · Map](packages/D2RNav-4.1.1-enUS-Map.zip) | [koKR · Map](packages/D2RNav-4.1.1-koKR-Map.zip) |
-| Head | [zhCN · Head](packages/D2RNav-4.1.1-zhCN-Head.zip) | [enUS · Head](packages/D2RNav-4.1.1-enUS-Head.zip) | [koKR · Head](packages/D2RNav-4.1.1-koKR-Head.zip) |
-| Feet | [zhCN · Feet](packages/D2RNav-4.1.1-zhCN-Feet.zip) | [enUS · Feet](packages/D2RNav-4.1.1-enUS-Feet.zip) | [koKR · Feet](packages/D2RNav-4.1.1-koKR-Feet.zip) |
+| Full | [zhCN · Full](packages/D2RNav-4.1.2-zhCN-Full.zip) | [enUS · Full](packages/D2RNav-4.1.2-enUS-Full.zip) | [koKR · Full](packages/D2RNav-4.1.2-koKR-Full.zip) |
+| Map | [zhCN · Map](packages/D2RNav-4.1.2-zhCN-Map.zip) | [enUS · Map](packages/D2RNav-4.1.2-enUS-Map.zip) | [koKR · Map](packages/D2RNav-4.1.2-koKR-Map.zip) |
+| Head | [zhCN · Head](packages/D2RNav-4.1.2-zhCN-Head.zip) | [enUS · Head](packages/D2RNav-4.1.2-enUS-Head.zip) | [koKR · Head](packages/D2RNav-4.1.2-koKR-Head.zip) |
+| Feet | [zhCN · Feet](packages/D2RNav-4.1.2-zhCN-Feet.zip) | [enUS · Feet](packages/D2RNav-4.1.2-enUS-Feet.zip) | [koKR · Feet](packages/D2RNav-4.1.2-koKR-Feet.zip) |
 
 ## Installation
 

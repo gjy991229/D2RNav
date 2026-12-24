@@ -728,9 +728,11 @@ def required_inputs(s, archive):
         if s["mode"] in ("Head", "Feet"):
             yield "Head.hlsl"
     if s["monsters"]:
-        yield from ("mod/" + BIN, "mod/" + GRID, "glyphs.bin")
-        if "pixel/ui/settings.hlsli" not in archive.NameToInfo:
-            yield "ui/markers.hlsli"
+        yield from ("mod/" + BIN, "mod/" + GRID)
+        if "pixel/ui/settings.hlsli" in archive.NameToInfo:
+            yield "pixel/" + s["language"] + "/markers.bin"
+        else:
+            yield from ("glyphs.bin", "ui/markers.hlsli")
     else:
         yield from ("bin_navigation.bin", "grid_navigation.bin")
     if s["navigation"] and s["mode"] != "Map":

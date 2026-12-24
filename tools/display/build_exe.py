@@ -122,7 +122,7 @@ def resources(folder):
             "position/data/global/excel/monstats.txt", "position/data/global/excel/base/monstats.txt",
             "bin_navigation.bin", "grid_navigation.bin", "ga_navigation.bin",
         }
-        if required.difference(archive.namelist()):
+        if required.difference(archive.namelist()) or "glyphs.bin" in archive.namelist():
             raise ValueError("请运行 python -m tools.grid.bundle 更新 BIN 导出资源")
     return files
 
@@ -161,6 +161,7 @@ def audit(binary, resources):
         "tools.display.settings_canvas",
         "tools.display.pixel_editor",
         "tools.pixel.profiles",
+        "tools.pixel.sdf",
         "tools.pixel.link",
         "concurrent.futures.thread",
     }

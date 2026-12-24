@@ -41,39 +41,31 @@ bool prismInRange(float2 d,float rootX){
  // Bitwise checks reject infinities, NaNs and coordinates too large for integer conversion.
  return all((asuint(float3(d,rootX))&0x7fffffffu)<=asuint(float3(512.f,128.f,8192.f)));
 }
-// Four-bit coverage. A glyph may have several colours. No runtime neighbour taps.
+// Text tiles hold 4-bit signed distances. The woven frame keeps its palette codes.
 uint glyphCode(uint sub){
  uint4 z=prismRows[min(sub>>5u,PRISM_COUNT-1u)];
  uint v=(sub&16u)?((sub&8u)?z.w:z.z):((sub&8u)?z.y:z.x);
  return (v>>(4u*(sub&7u)))&15u;
 }
-#ifdef CUSTOM_UI
-float hdCoverage(uint glyph,float2 coord){
-    int2 p=int2(floor(coord-.5));
-    float2 f=frac(coord-.5);
-    uint start=prismRows[408u+glyph].x;
-    uint2 a=uint2(clamp(p,0,23)),b=uint2(clamp(p+1,0,23));
-    return lerp(lerp(glyphCode(start+24*a.y+a.x),glyphCode(start+24*a.y+b.x),f.x),
-                lerp(glyphCode(start+24*b.y+a.x),glyphCode(start+24*b.y+b.x),f.x),f.y);
-}
-#endif
-float4 lineInk(uint glyph,uint n,uint x,uint y,float2 subpixel,float3 overrideHue){
+float4 lineInk(uint glyph,uint n,uint x,uint y,float2 subpixel,float3 overrideHue,float scale){
  if(glyph>=GLYPH_COUNT||x>=n||y>=n)return 0;
  uint2 map=prismRows[408u+min(glyph,GLYPH_COUNT-1u)].xy;
- uint code=glyphCode(map.x+y*n+x);
  uint hue=map.y;
  float3 tint=float3(hue&255u,(hue>>8)&255u,(hue>>16)&255u)*(1.f/255.f);
  float3 face=overrideHue.x<0.f?tint:overrideHue;
- #ifdef CUSTOM_UI
- [branch]if(mapPixelsPerUnit.y>1.22){
-  float a=hdCoverage(glyph,float2(x,y)+subpixel);
-  return float4(lerp(float3(.001,.002,.004),face,saturate((a-1.)/13.)),saturate(a));
- }
- #endif
- float3 ink=lerp(float3(.001f,.002f,.004f),face,saturate((float(code)-1.f)/13.f));
- return code==15u?float4(.011,.014,.027,.70):float4(ink,code==0u?0.f:1.f);
+ float2 uv=float2(x,y)+subpixel-.5;
+ int2 p=int2(floor(uv));
+ float2 f=frac(uv);
+ uint2 a=uint2(clamp(p,0,23)),b=uint2(clamp(p+1,0,23));
+ float q=lerp(lerp(glyphCode(map.x+24*a.y+a.x),glyphCode(map.x+24*a.y+b.x),f.x),
+              lerp(glyphCode(map.x+24*b.y+a.x),glyphCode(map.x+24*b.y+b.x),f.x),f.y);
+ // Five levels per local pixel. The 0.075 bias keeps fine strokes visible.
+ float dist=(q-7.5)*.2;
+ float fill=saturate((dist+.075)*max(.5,scale)+.5);
+ float alpha=saturate((dist+1.)*max(1.,scale)+.5);
+ return float4(face*fill+float3(.001,.002,.004)*(alpha-fill),alpha);
 }
-// Straight-alpha source-over. The plate follows the clamped text origin,
+// Premultiplied glyph in, straight-alpha plate out. Follow the clamped origin,
 // so the outer corners are continuous across glyphs and separators.
 float4 textPlate(float4 glyph,float2 local,float2 extent){
  float2 edge=abs(local-.5*extent)-.5*extent-float2(4.,2.);
@@ -82,7 +74,7 @@ float4 textPlate(float4 glyph,float2 local,float2 extent){
  float distance=length(max(q,0.))+min(max(q.x,q.y),0.)-4.;
  float under=0.7600*saturate(.5-distance)*(1.-glyph.a);
  float alpha=glyph.a+under;
- return float4((glyph.rgb*glyph.a+float3(.006,.01,.018)*under)/max(alpha,.0001),alpha);
+ return float4((glyph.rgb+float3(.006,.01,.018)*under)/max(alpha,.0001),alpha);
 }
 // Layout in internal pixels. A single snapped origin keeps all three columns together.
 float4 prismLine(float2 d,float rootX,uint family,uint flags,bool demon,uint aura){
@@ -133,7 +125,7 @@ float4 prismLine(float2 d,float rootX,uint family,uint flags,bool demon,uint aur
    x%=n;
  }
  float3 overrideHue=-1.;
- return textPlate(lineInk(glyph,n,x,uint(y),frac(float2(u,d.y+.005)),overrideHue),local,float2(width,n));
+ return textPlate(lineInk(glyph,n,x,uint(y),frac(float2(u,d.y+.005)),overrideHue,mapPixelsPerUnit.y),local,float2(width,n));
 }
 float4 prismTitle(float2 d,float rootX,uint title){
  if(!prismInRange(d,rootX)||title==0u||title>=22u)return 0;
@@ -168,7 +160,7 @@ float4 prismTitle(float2 d,float rootX,uint title){
   return textPlate(0,local,float2(hw*2,n));
  }
  uint x=uint(floor(u)),token=x/n;
- return textPlate(lineInk(desc.z+token,n,x-token*n,uint(floor(y)),frac(float2(u,y)),-1.),local,float2(hw*2,n));
+ return textPlate(lineInk(desc.z+token,n,x-token*n,uint(floor(y)),frac(float2(u,y)),-1.,mapPixelsPerUnit.y),local,float2(hw*2,n));
 }
 
 // Apply once to marker ink only. Keep coverage and the underlying game UI intact.

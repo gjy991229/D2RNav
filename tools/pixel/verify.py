@@ -14,13 +14,13 @@ from tools.pixel.release import (
     COMPUTE, DEFAULT_OUT, PREFIX, ROOT, SHADERS, SHARED, UI_NAME, VERSION, files_for, tree_hash,
 )
 
-# Bright-ring Map with ordinary cow history and live-only elite markers.
+# zhCN Map with the environment session lock and SDF affix tiles.
 REFERENCE = {
     "vs_ui_v.bin": "00212d8adcc1f8a30fa4fe3228c6906109686bd52a3fbb5f2fe98a947fcc3325",
     "ps_global_attenuation_p.bin": "2ac864b8d197d83955dced772bd32528385d55fedc9c53561da21ce034e24a67",
-    "cs_light_bin_c.bin": "93515e9291b7dda1f82dc09471b8c19523e3fd0f0173583b769dbff766ae9946",
+    "cs_light_bin_c.bin": "aa5baaa244cb5af732f1eb3a9b57e66945ff12352c58faaedc68c77a1e26943d",
     "cs_light_grid_c.bin": "02a620a0f398768cab9b39661f124d6c1355a78bff3d9c78b708acdb3999cc02",
-    "ps_ui_p.bin": "0ae1d56f0999cedaddbe7e30a77331af35c48e7d01c67901e932626a2477c717",
+    "ps_ui_p.bin": "eaba4930c8b0a62fd6707f17dc1daded507853326d122e3feeca751c73001ee4",
 }
 
 

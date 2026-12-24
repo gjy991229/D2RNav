@@ -1,90 +1,90 @@
 {
-  "version": "4.1.1",
+  "version": "4.1.2",
   "mod": "D2RNav",
   "packages": [
     {
-      "file": "D2RNav-4.1.1-zhCN-Map.zip",
+      "file": "D2RNav-4.1.2-zhCN-Map.zip",
       "language": "zhCN",
       "mode": "Map",
-      "sha256": "3859b1a9aff22cce12ced19444282f7afeb3bc0b40869084c9abcfc456579a70",
-      "tree": "20cc79fb043c3316c549bb2e125a5e59e88f3cfbdc23b64087c2e5600b4da1f2"
+      "sha256": "4b7035911eba3ef7a6d378c38799a5ccb2473e92e76b4c59032543c51d50850c",
+      "tree": "5b8bc950c2c1d955203fae430b752915a574a07433307231b687cabdecdfa6be"
     },
     {
-      "file": "D2RNav-4.1.1-zhCN-Full.zip",
+      "file": "D2RNav-4.1.2-zhCN-Full.zip",
       "language": "zhCN",
       "mode": "Full",
-      "sha256": "53114b0d8fdc5fecf48d1e7b406280ad0123d656aebe9bb20db2a426ef93ceec",
-      "tree": "180a8b49bcfda6f142300e463f7610e96aca886a23e382715874dbaa3ed772ee"
+      "sha256": "a664d1e7f7a0cc33d9c16e0282e19a9c4ee1de7994fb6878359509b1a48f3218",
+      "tree": "94eee3c2ace1ab71bedf8ee03128e3ff18e24d1c04dfd70c9e797a6e26e8e8e5"
     },
     {
-      "file": "D2RNav-4.1.1-zhCN-Head.zip",
+      "file": "D2RNav-4.1.2-zhCN-Head.zip",
       "language": "zhCN",
       "mode": "Head",
-      "sha256": "8b4266e8f03966f4944a512227db296c7c37398cdcc14a388ed7a001404d8535",
-      "tree": "3111d99ba12deb9a8ce3289e7f4e266a13abe00e01d4ca0c1ee0e778ef816734"
+      "sha256": "c4fb5af4b8ba9c730291f6e86d67be36cfb15491a501684fad0c02702d5cdc73",
+      "tree": "d43a9a7029d68f2a8e2223162c013745d405d5c63f161d7f325755941c2d9414"
     },
     {
-      "file": "D2RNav-4.1.1-zhCN-Feet.zip",
+      "file": "D2RNav-4.1.2-zhCN-Feet.zip",
       "language": "zhCN",
       "mode": "Feet",
-      "sha256": "bcc6e0aa00c04be954bcfa72f552fe93dd3d22a18f20735d0b3f2abdbe9a88bb",
-      "tree": "02065128ee8ca849fe6db41ceef5c863f28a6cfe4f03342d211fea2fe5973f84"
+      "sha256": "53e21ff6e193c5bc572f5ac1855603368fd8818682bf3da2f1b3cbcce43fd8f7",
+      "tree": "a6f2188bda2ad492e8db1a1376aa4914a68c11556adf35bca98136b4138e6ae4"
     },
     {
-      "file": "D2RNav-4.1.1-enUS-Map.zip",
+      "file": "D2RNav-4.1.2-enUS-Map.zip",
       "language": "enUS",
       "mode": "Map",
-      "sha256": "5936167fbe7211ca792acddc70725226db17e6227129633014508f79fdaed5e1",
-      "tree": "4c456f46e217361591ce0865b54b213e9eb26e52bbfeffd644043f01f59eebc9"
+      "sha256": "58c57ca46002b698f8d21194f2f8c7bf0db483a1b5d30fb05a1b5fcede753377",
+      "tree": "f903c2ca8b351e2750f0231c3275aa4515e3e471dd676e245a9f0aac02e0f0f6"
     },
     {
-      "file": "D2RNav-4.1.1-enUS-Full.zip",
+      "file": "D2RNav-4.1.2-enUS-Full.zip",
       "language": "enUS",
       "mode": "Full",
-      "sha256": "e918928e3b597403fcc61ae58550ff460bd5812ba7b2a9293133e88492c2930f",
-      "tree": "2a64205acf7359f793342a346430d4f6246c08122754524229ecf20b9c785828"
+      "sha256": "7feb7566ed32160b5d79143747b2ab44a58e4a1962c9af1a4111bb26f84dced7",
+      "tree": "8df44f39dec0545b0da5a5c234e4181fd136f15527b85e52d16b107fe86ef206"
     },
     {
-      "file": "D2RNav-4.1.1-enUS-Head.zip",
+      "file": "D2RNav-4.1.2-enUS-Head.zip",
       "language": "enUS",
       "mode": "Head",
-      "sha256": "d1e640ebb614f3f16686e1d40582575b494264889ba5a238cdcc5e7b299f2697",
-      "tree": "b7eacb38fc90aa99a13a0282f6e8546b5093ed599e6fa759759c27866e5dc263"
+      "sha256": "c279d7ce8950d15bff0b7e099641b9c4a8e81d2247d72c05e841453306f51dbc",
+      "tree": "9aa5e72243173fe2223a604e6fcbbbfd85f3252e2f00ffba4e8a3bf83bd3334f"
     },
     {
-      "file": "D2RNav-4.1.1-enUS-Feet.zip",
+      "file": "D2RNav-4.1.2-enUS-Feet.zip",
       "language": "enUS",
       "mode": "Feet",
-      "sha256": "0c95df3bc596931c6837bb2e95ed641ccf64d9facc3c05aa7fed4efddd34229b",
-      "tree": "8dc8b405332716a18f5b8e1aa9fe9dfdadca4d9aa801ac34c1ed59bb1ce245fa"
+      "sha256": "b457ad39951cfdd027f74004ecd1929df88283318b6ab217462d7fc51073c7dd",
+      "tree": "f158e3f7aa800156f0e32622f334f13a5aa6e0bc181d9984b44be6c2bd48b19d"
     },
     {
-      "file": "D2RNav-4.1.1-koKR-Map.zip",
+      "file": "D2RNav-4.1.2-koKR-Map.zip",
       "language": "koKR",
       "mode": "Map",
-      "sha256": "4d6eb54770109dfe93160ef34fde254d022759e7c9f1e12e938989688face4d6",
-      "tree": "fb25cf4aea72658f62d8061ed0a2156bdc78ad8affc0379925afae97de548cac"
+      "sha256": "a8b7c4e1f736f875d9ed1a949ecebb109c8e7ea8bdd6b202713c93251c627f1e",
+      "tree": "cbf0cac03b9e657868ec6a38f2437521ea9b18a2657e045aab875522728c9190"
     },
     {
-      "file": "D2RNav-4.1.1-koKR-Full.zip",
+      "file": "D2RNav-4.1.2-koKR-Full.zip",
       "language": "koKR",
       "mode": "Full",
-      "sha256": "119be26cd9bb89d3d73c9979af1bbddbec6fa88bb55376ef881f066d55128eaa",
-      "tree": "65533d3955e0b74d1cd008217c29e973a77ca0d4c171aeeacc5fdd8ad3e5e5dd"
+      "sha256": "6d8eb1858ffcd827a1867fafd09849582fe621a6392cf0344570457e36db278c",
+      "tree": "a6e98c35790bb6524e65c316c5def071c1da900f5c74525079417c0166068282"
     },
     {
-      "file": "D2RNav-4.1.1-koKR-Head.zip",
+      "file": "D2RNav-4.1.2-koKR-Head.zip",
       "language": "koKR",
       "mode": "Head",
-      "sha256": "924040e2d8d595ceca453acfc87756e0a9517ae80343f0e0c7e3f31b16dbc6df",
-      "tree": "cc0ffaa63c7dda6fcd0e8a4530f9f61f6c826a244cb06e11480bd5580a741bdc"
+      "sha256": "b45c2c7d83038efde3c64acf54f7f1d4ffb9012d28d440dab97d81de3b4b0788",
+      "tree": "90696d0fbd3e48ee354090903f189b5a24288744f12dcbdf48814b6031ac17e2"
     },
     {
-      "file": "D2RNav-4.1.1-koKR-Feet.zip",
+      "file": "D2RNav-4.1.2-koKR-Feet.zip",
       "language": "koKR",
       "mode": "Feet",
-      "sha256": "8f7eb810d5148b1eaf959016523e2695065580bc69de4cdc46b00a51334768fe",
-      "tree": "c55d87bddc2a763a91a170e0a81a93b0acb08f44ae0a518c463229870bf67eab"
+      "sha256": "1c6e68eb8fd1c22c9e11a808a5f33a38b24ba473a9857e26b3da298c1f44858a",
+      "tree": "15c596cebc4b514fc6e29c37cb6b8d7e649529f513810f0d2f2ae5e443239764"
     }
   ]
 }

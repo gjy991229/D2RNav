@@ -208,18 +208,41 @@ def double_pixels(s):
 
 
 def artwork(raw, s):
-    """Repack the original independent glyphs, keeping all icon and symbol colors."""
-    from tools.bin_full.ui.build import DESCRIPTORS, GLYPH_SIDE, pack_artwork
+    """Legacy BIN artwork. Pixel1024 supplies SDF tiles to assemble_artwork instead."""
+    from tools.bin_full.ui.build import DESCRIPTORS, pack_artwork
 
-    assert GLYPH_SIDE == SIDE
     src = pack_artwork(raw)
-    count = glyph_count(s)
-    rows = src[:DESCRIPTORS * 4] + [0] * (count * 4)
     lang = s["language"]
+
+    @lru_cache(maxsize=2)
+    def face(size):
+        return _font(lang, size)
 
     def bitmap(g):
         base = src[(DESCRIPTORS + g) * 4] // 8
         return src[base:base + SIDE * SIDE // 8]
+
+    def symbol(index):
+        source = index if index < 16 else 86 + index - 16
+        data = bitmap(source) if lang == "zhCN" else next(_bitmaps(SYMBOLS[lang][index], 1, face(22)))
+        return src[(DESCRIPTORS + source) * 4 + 1], data
+
+    def title(i, width):
+        text = name(s, i)
+        if lang == "zhCN" and s["monsterLabelSize"] == 22 and text in (DEFAULTS[lang][i-1], ORIGINAL[lang][i-1]):
+            start = src[(DESCRIPTORS + i) * 4 + 2] + ORIGINAL[lang][i-1].index(text)
+            return (_DU if char == "督" else bitmap(start + j) for j, char in enumerate(text))
+        return _bitmaps(text, width, face(s["monsterLabelSize"]))
+
+    return assemble_artwork(s, src[:DESCRIPTORS * 4], symbol, title)
+
+
+def assemble_artwork(s, sprites, symbol, title):
+    """Share the sprite, title range and woven frame layout across both encodings."""
+    from tools.bin_full.ui.build import DESCRIPTORS
+
+    count = glyph_count(s)
+    rows = sprites + [0] * (count * 4)
 
     def append(g, hue, data):
         lane = (DESCRIPTORS + g) * 4
@@ -228,18 +251,9 @@ def artwork(raw, s):
         rows[lane + 1] |= hue
         rows.extend(data)
 
-    if lang != "zhCN":
-        symbols = SYMBOLS[lang]
-        symbol_font = _font(lang, 22)
-
-    def symbol(g, index, source):
-        data = bitmap(source) if lang == "zhCN" else next(_bitmaps(symbols[index], 1, symbol_font))
-        append(g, src[(DESCRIPTORS + source) * 4 + 1], data)
-
     for g in range(16):
-        symbol(g, g, g)
+        append(g, *symbol(g))
     pos = 16
-    title_font = None
     for i, width in enumerate(widths(s), 1):
         lane = (DESCRIPTORS + i) * 4
         rows[lane + 2:lane + 4] = pos, width
@@ -248,21 +262,12 @@ def artwork(raw, s):
         if framed(s, i):
             rows[lane + 1] |= 1 << 24
         hue = int.from_bytes(bytes.fromhex(color(s, i)[1:]), "little")
-        text = name(s, i)
-        if lang == "zhCN" and s["monsterLabelSize"] == 22 and text in (DEFAULTS[lang][i-1], ORIGINAL[lang][i-1]):
-            # Preserve the original hinted Chinese strokes, including 鬼 and 波.
-            start = src[lane + 2] + ORIGINAL[lang][i-1].index(text)
-            glyphs = (_DU if char == "督" else bitmap(start + j) for j, char in enumerate(text))
-        else:
-            if title_font is None:
-                title_font = _font(lang, s["monsterLabelSize"])
-            glyphs = _bitmaps(text, width, title_font)
-        for data in glyphs:
+        for data in title(i, width):
             append(pos, hue, data)
             pos += 1
     append(pos, 0, _packed([braid(x, y) for y in range(SIDE) for x in range(SIDE)]))
     for j in range(8):
-        symbol(pos + 1 + j, 16 + j, 86 + j)
+        append(pos + 1 + j, *symbol(16 + j))
     if len(rows) != (DESCRIPTORS + count * (1 + SIDE * SIDE // 32)) * 4:
         raise ValueError("特殊名称字形表长度错误")
     return rows

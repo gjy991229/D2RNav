@@ -29,14 +29,7 @@ uint lightOffset(uint i){
     uint f=layout[2].y;
     return 7*layout[2].x+3*min(i,f)+(i<f?0:4*(layout[2].z+i-f));
 }
-// A paused or unavailable animation clock cannot date the game seed.
-bool p3PriorTile(uint sid,uint k,uint span,uint pitch,uint tick);
-float p3Elapsed(uint span,uint pitch,uint stamp){
-    if(!p3PriorTile(2u,4u,span,pitch,stamp+1u))return 0.f;
-    uint t=slot(2u,4u,span,pitch),time=bins[t].words[244];
-    if(!(asfloat(time)>0.f&&asfloat(env[2].w)>0.f)||bins[t].words[245]!=p3Hash(stamp,time))return 0.f;
-    return asfloat(env[2].w)-asfloat(time);
-}
+groupshared uint needSeed,skipHistory;
 #include "camera.hlsli"
 #include "nav/nav.hlsli"
 #define MONSTER_PRIOR(i) p3Prior(i)
@@ -49,96 +42,8 @@ uint p3Word(uint sid,uint i){
     [branch]if(sid==1u)return monster::arena[2560u+i];
     return packet[i];
 }
-bool p3PriorTile(uint sid,uint k,uint span,uint pitch,uint tick){
-    uint t=slot(sid,k,span,pitch);
-    if(tileUsed[k]>192u)return false;
-    return bins[t].words[252]==token(sid,k)&&bins[t].words[253]==tick-1u &&
-           bins[t].words[254]==pitch && used(bins[t].words[255])<=192u;
-}
-// A blocked mirror can lag a newer primary, including a rejection. Stage
-// its replacement in the unused layout slice until all five tiles pass.
-bool p3RecoverPrimary(uint span,uint pitch,uint stamp){
-    [loop]for(uint b=0u;b<5u;b++)
-        if(!p3PriorTile(2u,b,span,pitch,stamp+1u))return false;
-    uint h=2166136261u;
-    // Twelve consecutive reads divide both the 60-word stride and the
-    // 48-word prefix of the last tile. Its final payload word is slot 240.
-    [loop]for(uint tile=0u;tile<5u;++tile){
-        uint t=slot(2u,tile,span,pitch);
-        uint count=tile==4u?48u:60u;
-        [loop]for(uint off=0u;off<count;off+=12u){
-            [unroll]for(uint j=0u;j<12u;j++){
-                uint i=tile*60u+off+j;
-                uint x=bins[t].words[192u+off+j];
-                if(i<40u)packet[44u+i]=x;
-                if(i==40u&&x!=stamp)return false;
-                h=p3Hash(h,x);
-            }
-        }
-    }
-    h=p3Hash(h,bins[slot(2u,4u,span,pitch)].words[240]);
-    if(h!=bins[slot(2u,4u,span,pitch)].words[243])return false;
-    [loop]for(uint j=0u;j<40u;++j)packet[j]=packet[44u+j];
-    return true;
-}
-void p3ReadN(uint lane,uint span,uint pitch,uint tick){
-    uint a=slot(2u,5u,span,pitch);
-    if(lane<44u){
-        uint v=0u;
-        [branch]if(tileUsed[5]<=192u)v=bins[a].words[192u+lane];
-        packet[lane]=v;
-    }
-    GroupMemoryBarrierWithGroupSync();
-    if(!lane){
-        uint stamp=packet[40];
-        bool good=packet[41]==span&&packet[42]==pitch&&p3PriorTile(2u,5u,span,pitch,stamp+1u);
-        [branch]if(good){
-            uint h=2166136261u;
-            [loop]for(uint i=0;i<40u;i+=8u)
-                [unroll]for(uint j=0;j<8u;++j)h=p3Hash(h,packet[i+j]);
-            h=p3Hash(p3Hash(p3Hash(h,packet[40]),packet[41]),packet[42]);
-            good=h==packet[43];
-        }
-        [branch]if((!good||tick-stamp>1u)&&tileUsed[0]<=192u){
-            uint primary=bins[slot(2u,0u,span,pitch)].words[253];
-            [branch]if((!good||tick-primary<tick-stamp)&&p3RecoverPrimary(span,pitch,primary)){
-                // Memo readers after the fence need the selected stamp,
-                // even when the mirror still describes an older frame.
-                stamp=primary;
-                packet[40]=primary;
-                good=true;
-            }
-        }
-        // Render ticks can advance for the whole loading screen while
-        // animation time stands still. Only continuity depends on the gap.
-        // Reject backwards counters, allowing natural uint wraparound.
-        priorOk=0u;
-        uint delta=tick-stamp;
-        [branch]if(good&&delta<0x80000000u){
-            float dt=p3Elapsed(span,pitch,stamp);
-            if(dt>=0.f){
-                if(delta==1u&&dt<=1.f)priorOk=N_CONTINUOUS;
-                else if(packet[0]==nav::SEED_KEY&&packet[2]==~packet[1]&&packet[7]==nav::SEED_OK){
-                    // Preserve the confirmed town and checked departure for
-                    // door/portal validation. Rebuild all visible geometry.
-                    priorOk=N_RESUMED;
-                    nav::clearScene(nav::WF_SEEDED,packet[3]);
-                }
-            }
-        }
-    }
-    GroupMemoryBarrierWithGroupSync();
-    if(lane<8u){
-        uint v=0u;
-        [branch]if(priorOk&&p3PriorTile(2u,4u,span,pitch,packet[40]+1u)){
-            v=bins[slot(2u,4u,span,pitch)].words[memoOffset(lane)];
-        }
-        routeMemo[lane]=v;
-    }
-    if(lane<40u&&!priorOk)packet[lane]=0u;
-    // navigate's initialization barrier covers both clears and memo reads.
-    // Only a continuous (already validated) packet may be read before it.
-}
+#include "session.hlsli"
+#include "navigation_history.hlsli"
 // The linker replaces only this call. All lanes prepare a conservative
 // skip mask before the z=0 plane enters native illumination.
 [noinline] void nativePass(){counts[0]=0u;}
@@ -191,24 +96,28 @@ void main(uint3 group : SV_GroupID, uint lane : SV_GroupIndex) {
     if (span>min(nc,nb)/2u || pitch+16u>min(nd,span)) return;
     // A route can remain valid in an unlit room. With no front actors
     // there is no BIN monster work, but the N group still owns its cache.
-    if(!sceneCamera())return;
     uint ax=layout[2].x,af=layout[2].y,az=layout[2].z,ab=layout[3].x;
     if(rows==0u || rows>65536u || ax>9362u || af>21845u || az>16384u || ab>16384u ||
        pitch!=width || pitch+16u>span) return;
+    uint head=7u*ax, origin=head+3u*af+4u*az;
+    if(origin+4u*ab>rows)return;
+    bool world=sceneCamera();
+    if(!world&&(sid!=2u||env[52].w!=0u))return;
 #ifndef NAV_ONLY
     if(sid==1u && af+ab==0u &&
        !(monster::cowEnabled()&&monster::cowStorageFits(2.f*cameraPlayer(cam[12].xyz,cam[11].xyz))))return;
 #endif
-    uint head=7u*ax, origin=head+3u*af+4u*az;
-    if(origin+4u*ab>rows)return;
 
     AllMemoryBarrierWithGroupSync();
     uint size=sid==1u?896u:289u,blocks=sid==1u?15u:5u;
     uint slots=blocks+uint(sid==2u),checkPos=sid==1u?249u:243u;
     if(lane<slots)tileUsed[lane]=used(counts[slot(sid,lane,span,pitch)]);
+    // Piggyback on the tile availability barrier before reading N history.
+    if(!lane&&sid==2u)beginSession(pitch,tick,world);
     if(!lane)priorOk=1u;
     GroupMemoryBarrierWithGroupSync();
     [branch]if(sid==2u){
+        if(!world||skipHistory==SKIP_WORLD)return;
         p3ReadN(lane,span,pitch,tick);
         nav::solve(lane);
     }else{
@@ -225,6 +134,11 @@ void main(uint3 group : SV_GroupID, uint lane : SV_GroupIndex) {
         monster::solve(lane<128u?lane:65536u);
     }
     AllMemoryBarrierWithGroupSync();
+    if(sid==2u){
+        if(!lane)finishSession(pitch);
+        // Withhold both N and its mirror until the landing is confirmed.
+        if(session.state&PROBE)return;
+    }
     if(lane<slots && tileUsed[min(lane,14u)]<=192u)
         bins[slot(sid,lane,span,pitch)].words[252]=0u;
     if(!lane){
