@@ -1,6 +1,8 @@
 # Grid 历史基准与离线回放
 
-本目录保留了基于 D2RNav 2.2.1 和 MonsterWatchPrism 7514ad1 的回放工具。当前 [BIN 构建与验证](../../docs/project.md) 使用本目录的 `bundle`、`release` 和 `check_builder` 三个入口。运行 `python -m tools.grid` 只重建旧 Grid 基准。
+本目录保留了基于 D2RNav 2.2.1 和 MonsterWatchPrism 7514ad1 的回放工具。当前[发布流程](../../docs/project.md)用 `tools.grid.bundle` 构建编辑器模板，用 `tools.pixel.release` 独立构建标准包，再用 `tools.grid.check_builder` 对照 EXE 导出。运行 `python -m tools.grid` 只重建旧 Grid 基准。
+
+当前 BIN 的[城镇取种与换局](../../docs/seed-recovery.md)使用 `room_replay` 和 `check_seed_recovery` 中的回放用例。[地图目标与楼梯](../../docs/destinations.md)的回放输入与检查逻辑见 [check_map_targets.py](check_map_targets.py)。
 
 ## 旧版检查的适用范围
 

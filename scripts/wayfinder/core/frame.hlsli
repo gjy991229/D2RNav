@@ -42,7 +42,7 @@ void clearScene(uint state,uint act){
 uint storeTargets(uint level,uint act){
  uint mask=0;
  uint2 ids=0;
- uint2 order=uint2(routeIds[level],tailIds(level));
+ uint2 order=uint2(routeIds(level),tailIds(level));
  UNROLL for(uint slot=0;slot<WF_CAPACITY;slot++){
     uint i=slot&3;
     uint value=slot<4?pins[i]:extraPins[i];

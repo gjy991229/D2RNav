@@ -4,7 +4,7 @@ bool closeLabel(float2 a,float2 b){return all(abs(a-b)<float2(82,25));}
 // expansion and collision logic at the corresponding viewport transform.
 float4 layoutInk(float2 px,float2 limit,float unit,float scale,uint meta,uint4 a,uint4 b){
  uint level = meta & 255, valid = (meta >> 8) & 255;
- uint2 labels = uint2(routeIds[min(level,136u)], tailIds(level));
+ uint2 labels = uint2(routeIds(min(level,136u)), tailIds(level));
  float2 fine = fraction8(meta >> 24);
  float2 labs[8],marks[8];uint filled=0;
  float4 result=0;

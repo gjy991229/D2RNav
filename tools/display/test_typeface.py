@@ -33,14 +33,16 @@ class TypefaceTests(unittest.TestCase):
         result = packed(typeface.atlas(names, style, "edge"))
         self.assertTrue(result == packed(font_hlsl(names)))
         # The original D2RNavM Compose permutations all have this identical
-        # 49,824-byte table. The waypoint and preview boss are new captions.
+        # 49,824-byte table. Remove only captions added since that baseline.
         self.assertEqual(names[167:169], ["小站", "迪亚波罗"])
-        names[167:169] = ["", ""]
+        added = [163, 167, 168, 169]
+        for i in added:
+            names[i] = ""
         original = packed(typeface.atlas(names, style, "edge"))
         self.assertEqual(hashlib.sha256(original).hexdigest(),
                          "4fc001553451373b0e8e96a184cf64bfee39ee95f021d1ec4a078bb4f9ad3230")
         self.assertEqual([i for i in range(173)
-                          if original[288*i:288*(i+1)] != result[288*i:288*(i+1)]], [167, 168])
+                          if original[288*i:288*(i+1)] != result[288*i:288*(i+1)]], added)
 
     def test_every_available_builtin_and_integer_size(self):
         count = len(set("".join(styles.NAMES)))
@@ -89,15 +91,20 @@ class TypefaceTests(unittest.TestCase):
         # Use enough distinct extra letters to reach the exact cap even
         # when new names consume part of the previously free glyph budget.
         remaining = typeface.LEGACY_GLYPHS - len(set("".join(names)))
-        self.assertIn(remaining, range(1, 5))
+        self.assertIn(remaining, range(5))
         names[137] = "ABCD"[:remaining]
         self.assertEqual(len(set("".join(names))), typeface.LEGACY_GLYPHS)
-        for m in ("edge", "head"):
-            source = typeface.atlas(names, styles.defaults(m), m)
+        overflow = names.copy()
+        overflow[138] = "Q"
+        typeface.validate_names(overflow)
+        self.assertEqual(len(set("".join(overflow))), typeface.LEGACY_GLYPHS + 1)
+        for m, size in (("edge", 16), ("head", 19)):
+            # Current defaults use 21px, which would always select the adaptive atlas.
+            style = dict(styles.defaults(m), fontSize=size)
+            source = typeface.atlas(names, style, m)
+            self.assertNotIn("#define ADAPTIVE_TEXT 1", source)
             self.assertLessEqual(source.count("uint4(") + 2 * len(names), 4096 - 100)
-        names[138] = "Q"
-        typeface.validate_names(names)
-        self.assertTrue(typeface.adaptive_text(names, styles.defaults("head")))
+            self.assertIn("#define ADAPTIVE_TEXT 1", typeface.atlas(overflow, style, m))
 
     def test_wide_latin_letters_fit_compact_and_bold(self):
         names = styles.NAMES.copy()
@@ -114,9 +121,12 @@ class TypefaceTests(unittest.TestCase):
             table = source.split(f"uint4 {key}[")[1].split("};")[0]
             return re.findall(r"uint4\([^)]+\)", table)
 
-        live = {20, 79, 81, 92, 94, 95, 167, 168}
+        live = {20, 79, 81, 92, 94, 95, 163, 167, 168, 169}
         names = styles.NAMES.copy()
-        names[167] = "WP"
+        # Only 站 is unique to 小站. A second new letter would exceed
+        # the legacy budget and switch to a different table format.
+        names[167] = "W"
+        self.assertLessEqual(len(set("".join(names))), typeface.LEGACY_GLYPHS)
         for mode in ("edge", "head", "feet"):
             opts = dict(styles.defaults(mode), fontSize=16 if mode=="edge" else 19, outline=True, shadow=True)
             full = typeface.atlas(names, opts, mode)

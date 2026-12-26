@@ -9,11 +9,31 @@ from unittest.mock import patch
 from tools.bin_full.compute import portable
 from zipfile import ZipFile
 
-from tools.display import advanced, navwatch as nw, pixel_editor
+from tools.display import advanced, grid_preview, navwatch as nw, pixel_editor
 from tools.pixel import profiles
 
 
 class Options(unittest.TestCase):
+    def test_preview_affix_scale(self):
+        from PIL import ImageChops
+
+        profile = nw.editor_defaults() | dict(navigation=False)
+        for w, h in ((960, 540), (1024, 576), (1600, 900), (1920, 1080)):
+            for home in nw.SIDES:
+                with self.subTest(size=(w, h), home=home):
+                    blank = grid_preview.render(profile | dict(lineAlpha=0), w, h, home=home)
+                    pitch = h / 1080 * (1 if home == "center" else .5)
+                    # Six 24-unit symbols, four half-width separators and the plate.
+                    widths = []
+                    for scale in (60, 80, 100):
+                        img = grid_preview.render(profile | dict(lineScale=scale), w, h, home=home)
+                        box = ImageChops.difference(img, blank).getbbox()
+                        self.assertIsNotNone(box)
+                        widths.append(box[2] - box[0])
+                        self.assertAlmostEqual(widths[-1], 200 * pitch * .8 * scale/100, delta=3)
+                    self.assertLess(widths[0], widths[1])
+                    self.assertLess(widths[1], widths[2])
+
     def test_round_trip_and_bounds(self):
         keys = [row[0] for group in advanced.GROUPS.values() for row in group]
         self.assertEqual(len(set(keys)), len(keys))
@@ -102,6 +122,7 @@ class Templates(unittest.TestCase):
             "separateArrow": dict(arrowSize=75), "separateElite": dict(eliteDots=True,eliteDotSize=116),
             "eliteDotSize": dict(eliteDots=True,separateElite=True),
             "bossNavColor": dict(bossNavTint=True), "estimateColor": dict(estimateTint=True),
+            "arrowColor": dict(arrowTint=True), "diamondColor": dict(diamondTint=True),
             "effectColor": dict(shadow=True), "familyColor": dict(familyTint=True),
             "frameColor": dict(frameTint=True),
         }

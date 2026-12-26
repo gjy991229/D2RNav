@@ -24,7 +24,7 @@ void estimateWaypoint(int2 p){waypoint=pack(p)+1;waypointEstimate=true;}
 
 bool gatePosition(uint id,out int2 p);
 void resolveTargets(){
- uint first=routeIds[area],more=tailIds(area);
+ uint first=routeIds(area),more=tailIds(area);
  LOOP for(uint n=0;n<pending;n+=stepOnce){
    uint entry=cells[n*3];
    int2 p=asint(uint2(cells[n*3+1],cells[n*3+2]));

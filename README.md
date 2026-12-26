@@ -4,15 +4,15 @@
 
 《暗黑破坏神 II：重制版》导航 MOD。支持 **Windows · 游戏构建 95039 · 高清画面**。无需打开地图即可查看目标方向和小站位置。
 
-普通、噩梦和地狱共用一套推算。部分入口可能对应多个布局，导航会优先选择仍匹配的最高难度，普通和噩梦偶尔可能指错出口。[三难度离线验证](docs/destinations.md)
+普通、噩梦和地狱共用一套推算。多个布局都符合落点时，优先保留地狱路线。高塔连续下楼时还会核对上一层离开的楼梯。若证据不足，普通和噩梦仍可能指错出口，普通怪物也可能暂用地狱免疫色。[三难度离线验证](docs/destinations.md)
 
 **交流反馈 QQ 群 1070676143** · [版本记录](docs/CHANGELOG.md) · [GitHub 发布页](https://github.com/gjy991229/D2RNav/releases) · [Gitee 国内下载](https://gitee.com/garyi7e/D2RNav/releases)
 
-## [4.2.0](VERSION) · 三语言四模式
+## [4.3.0](VERSION) · 三语言四模式
 
-换局后会清除上一局的种子并重新取种。同局传送保留已锁定的种子。怪物名称和词缀在缩放时更清晰。自定义包请用新版编辑器重新导出。
+新增衣卒尔出生点、蓝·依森之书、第五幕两处红门和王座返回楼梯的指路。改进换局识别、高塔下楼和第三幕丛林通路判断。编辑器支持中、英、韩界面和 13 档分辨率预览。
 
-十二个标准包和自定义编辑器均采用相机定位和五幕取种，保留游戏原有的八职业 JSON。升级时请完整替换旧版模组目录。
+十二个标准包和自定义编辑器均采用相机定位和五幕取种，保留游戏原有的八职业 JSON。升级时请完整替换旧版模组目录，自定义包请用新版编辑器重新导出。
 
 导航和怪物标记在游戏 UI 层绘制。怪物数据按可用的渲染路径读取，可在四档 VFX 光照间切换。短暂缺失的词缀会尝试补全。破免等实时变化仍可能更新显示。
 
@@ -20,16 +20,18 @@
 
 | Mode | 简体中文 · zhCN | English · enUS | 한국어 · koKR |
 |---|---|---|---|
-| 全屏 | [zhCN · Full](packages/D2RNav-4.2.0-zhCN-Full.zip) | [enUS · Full](packages/D2RNav-4.2.0-enUS-Full.zip) | [koKR · Full](packages/D2RNav-4.2.0-koKR-Full.zip) |
-| 小地图 | [zhCN · Map](packages/D2RNav-4.2.0-zhCN-Map.zip) | [enUS · Map](packages/D2RNav-4.2.0-enUS-Map.zip) | [koKR · Map](packages/D2RNav-4.2.0-koKR-Map.zip) |
-| 头顶 | [zhCN · Head](packages/D2RNav-4.2.0-zhCN-Head.zip) | [enUS · Head](packages/D2RNav-4.2.0-enUS-Head.zip) | [koKR · Head](packages/D2RNav-4.2.0-koKR-Head.zip) |
-| 脚下 | [zhCN · Feet](packages/D2RNav-4.2.0-zhCN-Feet.zip) | [enUS · Feet](packages/D2RNav-4.2.0-enUS-Feet.zip) | [koKR · Feet](packages/D2RNav-4.2.0-koKR-Feet.zip) |
+| 全屏 | [zhCN · Full](packages/D2RNav-4.3.0-zhCN-Full.zip) | [enUS · Full](packages/D2RNav-4.3.0-enUS-Full.zip) | [koKR · Full](packages/D2RNav-4.3.0-koKR-Full.zip) |
+| 小地图 | [zhCN · Map](packages/D2RNav-4.3.0-zhCN-Map.zip) | [enUS · Map](packages/D2RNav-4.3.0-enUS-Map.zip) | [koKR · Map](packages/D2RNav-4.3.0-koKR-Map.zip) |
+| 头顶 | [zhCN · Head](packages/D2RNav-4.3.0-zhCN-Head.zip) | [enUS · Head](packages/D2RNav-4.3.0-enUS-Head.zip) | [koKR · Head](packages/D2RNav-4.3.0-koKR-Head.zip) |
+| 脚下 | [zhCN · Feet](packages/D2RNav-4.3.0-zhCN-Feet.zip) | [enUS · Feet](packages/D2RNav-4.3.0-enUS-Feet.zip) | [koKR · Feet](packages/D2RNav-4.3.0-koKR-Feet.zip) |
 
 ## 安装与切换
 
 1. 退出游戏。若已有 `mods/D2RNav`，先备份并移走旧目录，避免留下旧玩家灯。将所选 ZIP 解压到游戏根目录下的 `mods`。
 2. 确认存在 `mods/D2RNav/D2RNav.mpq/modinfo.json`。其中 `.mpq` 是文件夹，保留松散文件。
 3. 启动参数统一为 `-mod D2RNav -txt`。更换版本、模式或语言时整体替换目录，避免混用不同包的文件。卸载时移走该目录并移除启动参数。
+
+仅 **Map** 随包附带原版 `units.sprite` 和 `units.lowend.sprite`。手动合并其他模组时，请让 Map 覆盖 `data/hd/global/ui/automap/` 下这两个同名文件。
 
 四种模式和编辑器导出的 `modinfo.json` 均保留 `"savepath": "../"`，与原版共享角色目录。更新前请备份存档。编辑器不会移动或转换存档。
 
@@ -39,7 +41,7 @@
 - **小地图**跟随原生地图位置与范围。中央、左上、右上三种位置均对导航标签和标记做了防抖处理。关图时导航和怪物标记一起隐藏。
 - **头顶、脚下**将方向与名称集中到人物附近。箭头指向目标，遇到墙壁仍需自行绕行。
 - 四种标准包的导航标签、箭头和怪物标记均按编辑器原尺寸的 80% 绘制，怪物投影比例保持 100%。
-- 标准包显示召唤者、尼拉塞克和罗达门特的指路。仅隐藏血鸦、女伯爵、安达莉尔、母牛之王和墨菲斯托的导航箭头与标签，保留区域入口与实时怪物标记。编辑器首次启动和重置时与标准包一致，可手动开启具名首领导航。红门六首领没有预设导航点。
+- 标准包为召唤者、尼拉塞克、罗达门特、衣卒尔和蓝·依森之书指路。衣卒尔和召唤者标记出生点，不跟踪移动和击杀。仅隐藏血鸦、女伯爵、安达莉尔、母牛之王和墨菲斯托的导航箭头与标签，保留区域入口与实时怪物标记。编辑器首次启动和重置时与标准包一致，可手动开启具名首领导航。红门六首领没有预设导航点。
 - 四种模式的小地图怪物标记随地图显示，包括位置、王冠、首领和词缀。绑定恶魔交给游戏原生显示。词缀和免疫均为空时不显示“无｜无”及其底板，保留皇冠和有效的光环名称。
 - 简中默认用单字标出 21 类特殊怪物。「冥」「鬼」「月」带红色缠绕框。[编辑器](developer/README.md)支持改名、调整显隐和配色，也可以关闭全部怪物显示，单独导出导航。
 - 牛场默认隐藏“牛”字。确认品质的牛王显示金角红标和有效词缀，普通随从显示圆点。步行或传送离开时，浅紫色空心圈标出普通牛最后出现的位置。离开地图显示范围后仍保留记录，折返后由实时观察刷新，读图或换区后清空。空心圈无法确认牛是否仍在原处或存活。

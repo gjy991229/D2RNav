@@ -50,6 +50,12 @@ CHOICES = {
 }
 
 GROUPS = {
+    "标记独立配色": (
+        ("arrowTint", "自定义箭头颜色", False),
+        ("arrowColor", "箭头颜色", "#FFCF80"),
+        ("diamondTint", "自定义落点颜色", False),
+        ("diamondColor", "落点颜色", "#50E5A6"),
+    ),
     "导航图形": (
         ("corners", "底板边角", "cut"),
         ("arrowShape", "方向箭头", "classic"),
@@ -74,7 +80,7 @@ GROUPS = {
     ),
     "显示比例": (
         ("separateScale", "单独调整怪物大小", False),
-        ("monsterScale", "怪物内容缩放", 100, 80, 100),
+        ("monsterScale", "怪物内容缩放", 100, 50, 100),
     ),
     "定位提示位置": (
         ("statusWidth", "提示宽度", 5, 2, 24, " px"),
@@ -101,7 +107,8 @@ GROUPS = {
     ),
     "面板标记": (("diamondRadius", "切换落点距离", 6, 1, 16, " 格"),),
     "怪物文字与底板": (
-        ("lineScale", "词缀行缩放", 100, 60, 100),
+        ("lineScale", "词缀行缩放", 100, 50, 125),
+        ("titleScale", "名称缩放", 100, 50, 125),
         ("lineAlpha", "词缀行不透明度", 100, 5, 100),
         ("titleAlpha", "名称不透明度", 100, 5, 100),
         ("monsterPlateColor", "文字底板", "#020305"),
@@ -161,6 +168,19 @@ def monster_scale(s):
     return s["monsterScale"] if s["separateScale"] else s["contentScale"]
 
 
+def text_scale(s, key):
+    """Final percent inside the fixed BIN/Grid line and title coverage boxes."""
+    return min(100., monster_scale(s) * s[key] / 100)
+
+
+def text_ratio(s, key):
+    """Relative HLSL scale after the parent transform, without rounding up."""
+    parent = monster_scale(s)
+    if text_scale(s, key) == 100:
+        return f"(1./{parent/100:.4f})"
+    return f"{s[key]/100:.4f}"
+
+
 def category(i):
     if i == 167:
         return "waypoints"
@@ -216,6 +236,18 @@ def navigation(t, s, color):
         t = patch(t, anchor, anchor + f"*{s['labelAlpha']/100:.4f}")
     if panel and s["diamondRadius"] != 6:
         t = patch(t, "dot(t.offset, t.offset) <= 36.", f"dot(t.offset, t.offset) <= {s['diamondRadius']**2}.")
+    if s["arrows"] and (s["arrowTint"] or s["diamondTint"]):
+        # Only change the marker branch. Captions retain the per-target palette.
+        arrow = color(s, "arrowColor") if s["arrowTint"] else "tint"
+        pin = color(s, "diamondColor") if s["diamondTint"] else "tint"
+        if panel:
+            t = patch(t, "float glyph;", "float3 tint=accentFor(t, t.arrived); float glyph;")
+            t = patch(t, "return panelInk(accentFor(t, t.arrived), glyph);", "return panelInk(tint, glyph);")
+            anchor = "glyph = saturate(.55 + sd);"
+            t = patch(t, anchor, f"tint=diamond?{pin}:{arrow};" + anchor)
+        else:
+            anchor = "return float4(tint * glyph, glyph);"
+            t = patch(t, anchor, f"tint=onGround?{pin}:{arrow};" + anchor)
     if s["arrowAlpha"] != 100 or s["diamondAlpha"] != 100:
         alpha = f"({'diamond' if panel else 'onGround'}?{s['diamondAlpha']/100:.4f}:{s['arrowAlpha']/100:.4f})"
         anchor = "glyph = saturate(.55 + sd);" if panel else "return float4(tint * glyph, glyph);"
@@ -336,6 +368,27 @@ def monster(t, s, color):
         t = patch(t, "if(route!=0u){", "if(drawHere&&route!=0u){")
     if s["eliteDots"] and s["separateElite"]:
         t = patch(t, "?circle(ART_LOCAL(d),", f"?circle(ART_LOCAL(d)*{s['dotSize']/s['eliteDotSize']:.7f},")
+    # Transform around the *clamped* label centre, after the producer's
+    # coverage checks. Scaling d.x alone displaces edge-clamped labels.
+    if s["lineScale"] != 100:
+        ratio = text_ratio(s, "lineScale")
+        anchor = "if(!prismInRange(d,rootX)||d.y< -48.f||d.y> -15.f)return 0;"
+        t = patch(t, anchor, anchor + f"d.y=(d.y+29.)/{ratio}-29.;")
+        t = patch(t, "ART_LOCAL(d.x+rootX-origin)", f"ART_LOCAL(d.x+rootX-origin)/{ratio}")
+    if s["titleScale"] != 100:
+        ratio = text_ratio(s, "titleScale")
+        for point in ("d.y", "d.x+(rootX-center)"):
+            t = patch(t, f"ART_LOCAL({point})", f"ART_LOCAL({point})/{ratio}")
+    if s["lineScale"] != 100 or s["titleScale"] != 100:
+        # Keep the plate's antialias transition in screen pixels too. At
+        # 100% effective coverage its footprint must match the native plate.
+        t = patch(t, "float4 textPlate(float4 glyph", "float4 textPlate(float ratio,float4 glyph")
+        t = patch(t, "edge*=mapPixelsPerUnit;", "edge*=mapPixelsPerUnit*ratio;")
+        start = t.index("float4 prismLine(")
+        mid = t.index("float4 prismTitle(", start)
+        t = (t[:start]
+             + t[start:mid].replace("textPlate(", f"textPlate({text_ratio(s, 'lineScale')},")
+             + t[mid:].replace("textPlate(", f"textPlate({text_ratio(s, 'titleScale')},"))
     scale = monster_scale(s)
     if scale != s["contentScale"]:
         start = t.index("static const uint quickActors")
@@ -344,9 +397,6 @@ def monster(t, s, color):
         block = block.replace("ART_LOCAL(", "MONSTER_LOCAL(").replace("CONTENT_SCALE", f"{scale/100:.4f}")
         t = f"#define MONSTER_LOCAL(p) ((p)/{scale/100:.4f})\n" + t[:start] + block + t[end:]
         t = patch(t, "mapPixelsPerUnit*=CONTENT_SCALE;", f"mapPixelsPerUnit*={scale/100:.4f};")
-    if s["lineScale"] != 100:
-        anchor = "if(!prismInRange(d,rootX)||d.y< -48.f||d.y> -15.f)return 0;"
-        t = patch(t, anchor, anchor + f"d=(d+float2(0,29))/{s['lineScale']/100:.4f}-float2(0,29);")
     if s["lineAlpha"] != 100:
         t = patch(t, "if(ink.w>0)return ink;", f"if(ink.w>0)return ink*float4(1,1,1,{s['lineAlpha']/100:.4f});")
     if s["titleAlpha"] != 100:

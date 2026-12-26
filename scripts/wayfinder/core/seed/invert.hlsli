@@ -15,6 +15,52 @@ uint observedTile(int index,uint f){
     return invertOrder && v && v<=radix ? radix+1-v : v;
 }
 #include "windows.hlsli"
+#ifdef WF_BIN_PACKET
+#include "edges.hlsli"
+static bool edgePass=false;
+// All complete Kurast primary schedules begin with four consecutive
+// draws. Reject an impossible prefix before testing individual schedules.
+bool kurastPrefix(uint root){
+    uint4 want;
+    [unroll]for(uint j=0;j<4;j++){
+        uint tag=getroomWords(j);
+        uint cellValue=cells[int(tag&1023)+gridDelta];
+        if(!cellValue)return true; // Partial confirmation still checks every observed tile.
+        want[j]=(tag>>18)-cellValue;
+    }
+    uint2 s=uint2(root,666);
+    uint4 values=0;
+    [unroll]for(uint i=1;i<=12;i++){
+        s=next64(s);
+        values=uint4(values.yzw,s.x);
+        if(i==4||i==5||i>=9){
+            if(all(values%uint4(22,7,22,8)==want))return true;
+        }
+    }
+    return false;
+}
+// A whole schedule must match. Never choose a different model per tile.
+bool matchesEdge(uint root,uint f,bool secondary,uint size){
+    uint3 range=edgeRange(2*f+uint(secondary));
+    [loop]for(uint j=0;j<range.y;j++){
+        uint2 mask=edgeMasks[range.x+j];
+        uint2 s=uint2(root,666);
+        uint tick=0;
+        bool valid=true;
+        [loop]for(uint i=0;i<size;i++){
+            uint tag=secondary?getguardWords(i):getroomWords(i);
+            uint v=observedTile(int(tag&1023)+gridDelta,f);
+            uint next=range.z+(mask.x?firstbitlow(mask.x):32+firstbitlow(mask.y));
+            if(mask.x)mask.x&=mask.x-1;else mask.y&=mask.y-1;
+            if(!v)continue;
+            [loop]while(tick<next){s=next64(s);tick++;}
+            if((f<4?s.x%12+1:(tag>>18)-s.x%max(1u,tag>>18))!=v){valid=false;break;}
+        }
+        if(valid)return true;
+    }
+    return false;
+}
+#endif
 
 uint pairKey(uint2 v){return v.x|(v.y<<16);}
 uint2 unpackKey(uint v){return uint2(v&65535,v>>16);}
@@ -36,12 +82,18 @@ bool matchesRoom(uint root,uint f,bool secondary,uint start,uint size){
 }
 bool verifyRoom(uint g,uint f,bool secondary,uint step){
     uint root=roomSeed(g,step,f);
+#ifdef WF_BIN_PACKET
+    if(edgePass&&f==5&&!secondary&&!kurastPrefix(root))return false;
+#endif
     uint models=secondary?guardCount(f):modelCount(f);
     uint size=secondary?guardSize(f):ruleAt(3);
     [loop]for(uint j=0;j<models;j++){
         uint start=secondary?j*size:ruleAt(6*j+2);
         if(matchesRoom(root,f,secondary,start,size))return true;
     }
+#ifdef WF_BIN_PACKET
+    if(edgePass)return matchesEdge(root,f,secondary,size);
+#endif
     return false;
 }
 bool verifyStarts(uint g,uint f,bool secondary){
@@ -243,6 +295,9 @@ void invert(uint model,uint f,uint width,uint guess,uint share,uint task){
 }
 void searchCamp(uint model,uint f,uint share,uint task){
     uint n=fromGuard?(f==5?(model?8:7):f==6?10:14):ruleAt(6*model+1);
+#ifdef WF_BIN_PACKET
+    if(fromGuard&&f==5)n=kurastWidth(model);
+#endif
     uint base=vectorStart(model,f),limit=1;
 #ifdef WF_BIN_PACKET
     uint missing=0;
@@ -276,6 +331,7 @@ void searchCamp(uint model,uint f,uint share,uint task){
     uint batch=f==0?32u:f<4?24u:f==4?100u:f==5?1u:f==6?32u:1u;
     uint page=resumeAt;
 #ifdef WF_BIN_PACKET
+    if(edgePass&&f==5)page=0; // The caller partitions models, not missing cells.
     // Longer jobs wait for a repeated fingerprint. Keep the short
     // one/two-hole schedules unchanged. Page 1 runs deferred batch 0.
     if(limit>8u*batch){

@@ -34,9 +34,8 @@ float titleCenter(float x,float radius){return clamp(x,radius-448.f,448.f-radius
 float titleRow(uint place){return place==2u?33.f:place==3u?-64.f:-33.f;}
 #include "palette.hlsli"
 #include "pulse.hlsli"
-#ifndef GRADE
-#define GRADE 2
-#endif
+// Live dots carry an actor tag. Only the UI has both the current M and N.
+#define M_PACKET_VERSION 0x4d570403u
 // Called by 128 workers, with the same scratch and strides in BIN and Grid.
 groupshared uint raisedFloor,ncand,boundPresent,nreg,nroots,widest;
 groupshared uint arena[5120];
@@ -136,7 +135,6 @@ uint nearestUnit(uint at,uint count,bool aura){
 }
 
 #include "association.hlsli"
-uint getMask(uint info){return (info>>(5+GRADE*6))&63u;}
 uint sortKey(uint code,bool elite,bool marked,float2 d,uint i){
  uint rank=code>=4?0:marked?1:code&&elite?2:elite?3:4;
  // Same radial bucket: prefer the same angular sector when a light changes
@@ -170,14 +168,15 @@ void coverDot(float2 xy){
   if(shift+span>32u)InterlockedOr(inks[(q>>5)+1u],bits>>(32u-shift));
  }
 }
-void regular(float2 xy,uint mask){
+void regular(float2 xy,uint tag,bool cow){
  uint2 v=uint2(round((xy+float2(448,256))*4.));
  uint tile=(v.y>>7)*28+(v.x>>7);
  uint slot;InterlockedAdd(nreg,1,slot);
  if(slot>=512)return;
  coverDot(xy);
  InterlockedAdd(TILE_HEAD(tile),1u);
- arena[4096+480+slot]=v.x|(v.y<<12)|(mask<<24);
+ // XY uses 12+11 bits. Retain bit 30 for live cows and 31 for history.
+ arena[4096+480+slot]=v.x|(v.y<<12)|(tag<<23)|(uint(cow)<<30);
 
 }
 groupshared uint sortN;
@@ -188,7 +187,7 @@ void fallbackDot(uint key,float2 player){
  uint id=key&2047u;
  uint tag=unitTag(id);
  // Dropped titles still draw a live dot, without the ordinary cow history bit.
- regular(screenDelta(worldXZ(lights[unitOffset(id)].xyz)-player),getMask(actorInfo(tag)));
+ regular(screenDelta(worldXZ(lights[unitOffset(id)].xyz)-player),tag,false);
 }
 void insertKey(uint key,float2 player){
   [loop]for(uint b=0;b<32;b++){
@@ -351,7 +350,7 @@ void solve(uint lane){
   if(!mark&&!elite){
     bool observedCow=farm&&tag==87u;
     if(observedCow)InterlockedOr(COW_HERE,1u);
-    regular(xy,getMask(info)|(observedCow?64u:0u));
+    regular(xy,tag,observedCow);
     continue;
   }
   uint key=sortKey(mark,elite,(vote&8191u)!=0,d,j);
@@ -561,7 +560,7 @@ void solve(uint lane){
  RESULT(146)=micro?0x505216u:0u;
  // The UI consumes the merged records directly. No secondary lookup table.
  RESULT(231)=env[49].z;
- RESULT(255)=0x4d570400u+GRADE;
+ RESULT(255)=M_PACKET_VERSION;
 }
 #undef RESULT
 #undef TILE_HEAD

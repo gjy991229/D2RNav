@@ -139,7 +139,7 @@ void main(uint3 group : SV_GroupID, uint lane : SV_GroupIndex) {
         if(lane<15u && !p3PriorTile(1u,min(lane,14u),span,pitch,tick))InterlockedAnd(priorOk,0u);
         GroupMemoryBarrierWithGroupSync();
         if(!lane && priorOk){
-            if(p3Prior(87u)!=tick-1u || p3Prior(111u)!=0x4d570402u ||
+            if(p3Prior(87u)!=tick-1u || p3Prior(111u)!=M_PACKET_VERSION ||
                 (p3Prior(80u)&0xfffffff0u)!=0x50334d60u)priorOk=0u;
         }
         GroupMemoryBarrierWithGroupSync();

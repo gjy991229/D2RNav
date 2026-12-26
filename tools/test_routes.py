@@ -250,7 +250,7 @@ def replay(exe, folder, rows, adapter, mode, out):
             if not lv:
                 ok = state == 0x57460101 and not any(words[28:38]) and not mask
             else:
-                guiding = lv not in (73, 108, 131, 132, 133, 134, 135, 136)
+                guiding = lv not in (73, 108, 132, 133, 134, 135, 136)
                 ok = bool(mask) == guiding and state == (0x57460103 if guiding else 0x57460102)
                 labels = list(data[start+1008:start+1016])
                 ok &= mask == sum(1 << k for k, v in enumerate(labels) if v)

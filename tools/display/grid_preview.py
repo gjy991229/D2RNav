@@ -3,7 +3,7 @@
 import random
 import zipfile
 from functools import lru_cache
-from math import cos, sin
+from math import atan2, copysign, cos, sin
 
 from PIL import Image, ImageColor, ImageDraw, ImageFont
 from tools.pixel import profiles, sdf
@@ -15,14 +15,43 @@ else:
     import navwatch as nw
 
 
+# Preview state only. All exported layouts adapt to the in-game viewport.
+RESOLUTIONS = (
+    (1280, 720), (1280, 768), (1366, 768), (1600, 900), (1920, 1080), (2560, 1440), (3840, 2160),
+    (1280, 800), (1680, 1050), (1920, 1200), (2560, 1600),
+    (2560, 1080), (3440, 1440),
+)
+
+
+def fit_size(width, height, resolution):
+    """Fit the entire game viewport, including on a narrow or resized canvas."""
+    rw, rh = resolution
+    fit = min(width / rw, height / rh)
+    return max(1, round(rw * fit)), max(1, round(rh * fit))
+
+
+def _resize(image, ratio):
+    size = tuple(max(1, round(length * ratio)) for length in image.size)
+    return image if size == image.size else image.resize(size, Image.Resampling.LANCZOS)
+
+
 @lru_cache(maxsize=80)
 def font(size, lang, face=None):
     fallback = "malgun.ttf" if lang == "koKR" else "msyh.ttc"
     if face:
         # Match the exported navigation font. Imported IDs are never paths.
-        path = nw.typeface._catalog().get(face, (nw.typeface.SYSTEM / fallback,))[0]
+        catalog = nw.typeface._catalog()
+        face = nw.typeface.caption_font(lang, face, catalog)
+        path = catalog.get(face, (nw.typeface.SYSTEM / fallback,))[0]
     else:
         path = nw.typeface.SYSTEM / ("malgunbd.ttf" if lang == "koKR" else "msyhbd.ttc")
+    # The reference exports have embedded glyphs. Keep the editor usable on
+    # Windows installations without the optional Chinese font package too.
+    if not path.is_file():
+        for filename in ("malgun.ttf", "msyh.ttc", "arial.ttf", "segoeui.ttf"):
+            path = nw.typeface.SYSTEM / filename
+            if path.is_file():
+                break
     return ImageFont.truetype(str(path), size)
 
 
@@ -84,17 +113,32 @@ def title_sample(s, title, zoom=1):
     width = monster_labels.cells(monster_labels.name(s, title))
     tiles = sdf.title_tiles(_bank(s["language"]), s, title, width)
     rgb = ImageColor.getrgb(monster_labels.color(s, title))
-    return _strip(s, [(tile, rgb, 24) for tile in tiles], zoom, monster_labels.framed(s, title))
+    picture = _strip(s, [(tile, rgb, 24) for tile in tiles], max(1, zoom), monster_labels.framed(s, title))
+    return _resize(picture, zoom) if zoom < 1 else picture
 
 
-def _affix_sample(s, zoom):
-    bank = _bank(s["language"])
+@lru_cache(maxsize=32)
+def _affix_strip(lang, symbols, color, opacity, zoom):
+    if zoom < 1:
+        # Downsample the complete strip. Rounding each symbol separately
+        # accumulates error across the row, especially on corner maps.
+        strip = _affix_strip(lang, symbols, color, opacity, 1)
+        return _resize(strip, zoom)
+
+    bank = _bank(lang)
     cells = []
-
-    def add(index, override=None):
+    for index, override in symbols:
         hue, tile = sdf.symbol_tile(bank, index)
         rgb = ImageColor.getrgb(override) if override else tuple((hue >> k) & 255 for k in (0, 8, 16))
         cells.append((tile, rgb, 12 if index in (15, 20, 21) else 24))
+    return _strip(dict(monsterPlateColor=color, monsterPlate=opacity), cells, zoom)
+
+
+def _affix_sample(s, zoom):
+    symbols = []
+
+    def add(index, override=None):
+        symbols.append((index, override))
 
     if s["family"]:
         add(16, s["familyColor"] if s["familyTint"] else None)
@@ -108,14 +152,18 @@ def _affix_sample(s, zoom):
         if not s[enabled]:
             continue
         visible = [(bit, glyph) for bit, glyph in samples if s[key] & (1 << bit)]
-        if visible and cells:
+        if visible and symbols:
             add(15)
         for bit, glyph in visible:
             add(glyph, s["signalColors"].get(f"{key}.{bit}"))
-    return _strip(s, cells, zoom) if cells else None
+    if not symbols:
+        return None
+    # badge() adjusts alpha in place. Keep the cached sample pristine.
+    return _affix_strip(s["language"], tuple(symbols), s["monsterPlateColor"],
+                        s["monsterPlate"], zoom).copy()
 
 
-@lru_cache(maxsize=3)
+@lru_cache(maxsize=1)
 def scene(w, h):
     rnd = random.Random(32)
     img = Image.new("RGB", (w, h), "#101519")
@@ -143,25 +191,90 @@ def scene(w, h):
 
 
 @lru_cache(maxsize=32)
-def _widest(face, labels):
-    return max(face.getlength(t) for t in labels if t)
+def _widths(labels, lang, face, size, mode):
+    """Use the exporter's exact row widths, including the 360-unit cap."""
+    face = nw.typeface.caption_font(lang, face)
+    style = dict(font=face, mode=mode, fontSize=nw.caption_raster_size({"fontSize": size}),
+                 displaySize=size)
+    try:
+        return nw.adaptive.widths(labels, style)
+    except ValueError:
+        # An imported font may be unavailable on this machine. Keep layout
+        # editing usable while retaining the exporter's strict validation.
+        nw.typeface.validate_names(labels)
+        f = font(size, lang, face)
+        return [min(nw.adaptive.MAX_WIDTH, f.getlength(txt)) for txt in labels]
 
 
-def render(s, width, height, showmap=True, home="center", guides=True, focus=None, area=None, status=None):
+@lru_cache(maxsize=128)
+def _caption(txt, face, color, effect, outline, shadow, width):
+    """Rasterize just the text at game resolution, keeping 4K redraws inexpensive."""
+    left, top, right, bottom = face.getbbox(txt, stroke_width=outline)
+    picture = Image.new("RGBA", (max(1, right-left+shadow), max(1, bottom-top+shadow)))
+    d = ImageDraw.Draw(picture)
+    if shadow:
+        d.text((shadow-left, shadow-top), txt, font=face, fill=effect[:3]+(round(effect[3]*.72),))
+    d.text((-left, -top), txt, font=face, fill=color, stroke_width=outline, stroke_fill=effect)
+    if picture.width > width:
+        picture = picture.resize((width, picture.height), Image.Resampling.LANCZOS)
+    return picture
+
+
+def navigation_preview(s, showmap, home, guides, focus, area):
+    """Resolve the same visible navigation for drawing, hints and layout drags."""
     s = nw.effective(s)
     if s["mode"] == "Map":
-        s["navigation"] &= advanced.visible(s, "nav", home)
+        s["navigation"] &= showmap and advanced.visible(s, "nav", home)
     s["navigation"] &= area not in advanced.hidden_areas(s) and (
         s["town"] or area not in (1, 40, 75, 103, 109)
     )
-    w = max(width, 400)
-    h = max(height, 225)
+    if not s["navigation"]:
+        return s, [], []
+    labels = nw.label_table(s)
+    samples = (
+        (focus if focus and focus not in s["hidden"] else 81, -0.86, -0.43),
+        (167, 0.36, -0.44),
+        (166, 0.92, 0.23),
+        (92, -0.39, 0.94),
+        (94, -0.11, 0.035),
+    )
+    pts = [
+        (i, x, y)
+        for i, x, y in samples
+        if i not in s["hidden"] and labels[i]
+        and (i != 167 or s["waypoints"])
+        and (i != 92 or s["approximate"])
+        and (i != 94 or s["arrived"])
+    ]
+    # Full and Map can still show their layout guides with all samples hidden.
+    s["navigation"] = bool(pts) or (guides and s["mode"] in ("Full", "Map"))
+    return s, labels, pts
+
+
+def render(*args, **kwargs):
+    """Return just the preview image for callers outside the editor."""
+    return render_scene(*args, **kwargs)[0]
+
+
+def render_scene(s, width, height, showmap=True, home="center", guides=True, focus=None, area=None,
+                 status=None, *, resolution=None, monster_focus=None):
+    """Draw the selected game resolution and return its effective settings.
+
+    Geometry stays in 1080p units like publishLayout. Snap the map origin and
+    sample label ink at game resolution before fitting it to the preview.
+    Without a resolution the caller requests a native-size sketch.
+    """
+    s, labels, pts = navigation_preview(s, showmap, home, guides, focus, area)
+    rw, rh = resolution or (width, height)
+    w, h = fit_size(width, height, (rw, rh))
+    fit = h / rh
     k = h / 1080
     content = s["contentScale"] / 100
-    img = scene(w, h).copy()
+    img = scene(w, h)
     ink = Image.new("RGBA", (w, h))
     d = ImageDraw.Draw(ink)
-    lang = s["language"]
+    lang = s["navLocale"] or s["language"]
+    nav_alpha = s["navAlpha"] / 100
     cx = w / 2
     cy = h / 2
 
@@ -171,31 +284,34 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
     def point(x, y, r, c):
         d.ellipse((x - r, y - r, x + r, y + r), fill=c)
 
-    def plate(x, y, txt, col, alpha=1, sz=21, bg=0.74, face=None):
-        sz *= content
-        f = font(max(10, round(sz * k)), lang, face)
-        tw = f.getlength(txt) / 2 + 5 * content
-        th = max(8, sz * k * 0.7 + 2 * content)
-        x = min(w - tw, max(tw, x))
-        y = min(h - th, max(th, y))
-        d.rounded_rectangle(
-            (x - tw, y - th, x + tw, y + th),
-            radius=3 if s["corners"]=="round" else 0 if s["corners"]=="square" else 2,
-            fill=tint(s["plateColor"], alpha * bg),
-        )
-        opacity = alpha*s["labelAlpha"]/100
-        if s["shadow"]:
-            d.text((x+1,y+1), txt, font=f, fill=tint(s["effectColor"],opacity*.72), anchor="mm")
-        d.text((x, y), txt, font=f, fill=tint(col, opacity), anchor="mm",
-               stroke_width=int(s["outline"]), stroke_fill=tint(s["effectColor"],opacity))
+    def plate(x, y, tw, u, txt, col, text_offset=0):
+        th = 15*u
+        left, top, right, bottom = x-tw, y-th, x+tw, y+th
+        fill = tint(s["plateColor"], nav_alpha*s["plateAlpha"]/100)
+        if s["plateAlpha"] and s["corners"] == "cut":
+            r = 4*u
+            d.polygon([(left+r,top), (right-r,top), (right,top+r), (right,bottom-r),
+                       (right-r,bottom), (left+r,bottom), (left,bottom-r), (left,top+r)], fill=fill)
+        elif s["plateAlpha"]:
+            radius = round(4*u) if s["corners"] == "round" else 0
+            d.rounded_rectangle((left, top, right, bottom), radius=radius, fill=fill)
+        if not txt or not s["labelAlpha"]:
+            return
+        native = u/fit
+        f = font(max(1, round(s["fontSize"]*native)), lang, s["font"])
+        opacity = nav_alpha*s["labelAlpha"]/100
+        stroke = max(1, round(native))
+        tile = _caption(txt, f, tint(col, opacity), tint(s["effectColor"], opacity),
+                        stroke if s["outline"] else 0, stroke if s["shadow"] else 0,
+                        max(1, round(nw.adaptive.MAX_WIDTH*native)))
+        tile = _resize(tile, fit)
+        ink.alpha_composite(tile, (round(x+text_offset-tile.width/2), round(y-tile.height/2)))
 
-    mx, my = (
-        (cx, cy)
-        if home == "center"
-        else (w * (1 / 6 if home == "left" else 5 / 6), h / 6)
-    )
     mini = home != "center"
-    scale = k * (0.5 if mini else 1)
+    tile_scale = .5 if mini else 1
+    scale = k * tile_scale
+    mx = round(rw * (1/6 if home == "left" else 5/6 if mini else .5)) * w/rw
+    my = round(rh * (1/6 if mini else .5)) * fit
     if showmap:
 
         def iso(x, y):
@@ -248,10 +364,15 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
             fill="#76e0f0",
             width=2,
         )
+        # In error-only mode, a valid empty result stays transparent while
+        # the unlocated state uses the single error indicator.
+        if status and not s["statusDetails"]:
+            status = None if status == "noTargetsColor" else "missingColor"
         if status and s["diagnostics"]:
-            dx = s["statusWidth"] * scale / 2
-            top = my + s["statusY"] * scale
-            d.rectangle((mx-dx, top, mx+dx, top+s["statusHeight"]*scale),
+            dx = max(1.5*fit, s["statusWidth"] * scale / 2)
+            dy = max(1.5*fit, s["statusHeight"] * scale / 2)
+            sy = my + (s["statusY"] + s["statusHeight"]/2) * scale
+            d.rectangle((mx-dx, sy-dy, mx+dx, sy+dy),
                         fill=tint(s[status], s["diagnosticAlpha"]/100))
         if s["monsters"] and advanced.visible(s, "mob", home):
             a = s["monsterAlpha"] / 100
@@ -268,7 +389,7 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
                     for index in range(6):
                         x = mx + (gx + rng.randint(-54, 54)) * f
                         y = my + (gy + rng.randint(-33, 33)) * f
-                        r = max(1.6, s["dotSize"] * 0.056 * artwork)
+                        r = s["dotSize"] * .065 * artwork
                         if advanced.tinted(s, "dot"):
                             point(x, y, r, tint(s["dotColor"], regular))
                         elif s["classColors"] and group:
@@ -279,7 +400,7 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
                             for layer, radius in (("outer", 1), ("middle", .72), ("inner", .48), ("core", .38)):
                                 point(x, y, r*radius, tint(s[layer+"Color"], regular))
             if s["cowCache"]:
-                r = max(2, s["cowSize"] * .044 * artwork)
+                r = s["cowSize"] * .044 * artwork
                 for dx, dy in [(-292, 78), (-271, 70), (-279, 99), (-247, 98)]:
                     x, y = mx + dx*f, my + dy*f
                     d.ellipse((x-r, y-r, x+r, y+r),
@@ -291,9 +412,9 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
                     s["coldColor"] if s["classColors"] else s["coreColor"]
                 )
                 size = s["eliteDotSize"] if s["separateElite"] else s["dotSize"]
-                point(bx, by, max(2, size * .056 * artwork), tint(color, elite))
+                point(bx, by, size * .065 * artwork, tint(color, elite))
             elif s["crowns"]:
-                u = max(0.39, artwork * s["crownSize"] / 100)
+                u = artwork * s["crownSize"] / 100
                 d.polygon(
                     [
                         (bx + x * u, by + y * u)
@@ -310,10 +431,11 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
                     fill=tint(s["crownColor"] if advanced.tinted(s,"crown") else "#ffc74f", elite),
                 )
             def badge(sample, tx, ty, alpha):
+                sample = _resize(sample, fit)
                 sample.putalpha(sample.getchannel("A").point(lambda v: int(v*a*alpha/100)))
                 ink.alpha_composite(sample, (round(tx-sample.width/2), round(ty-sample.height/2)))
 
-            line = _affix_sample(s, max(.48, artwork*s["lineScale"]/100))
+            line = _affix_sample(s, f/fit * advanced.text_scale(s, "lineScale")/100)
             if line is not None:
                 badge(line, bx, by - 29*f, s["lineAlpha"])
             x, y = mx + 222 * f, my - 48 * f
@@ -321,57 +443,52 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
                 point(
                     x,
                     y,
-                    max(3, .1 * s["bossSize"] * artwork),
+                    .1 * s["bossSize"] * artwork,
                     tint(s["bossColor"] if advanced.tinted(s,"boss") else "#fe7849", boss),
                 )
-                point(x, y, 2, tint("#411918", boss))
+                point(x, y, .02 * s["bossSize"] * artwork, tint("#411918", boss))
             widths = monster_labels.widths(s)
-            for title, tx, ty in ((2, bx, by + 33 * f), (6, x, y + 33 * f)):
+            title_zoom = f/fit * advanced.text_scale(s, "titleScale")/100
+            selected = monster_focus if monster_focus in monster_labels.IDS and widths[monster_focus-1] else None
+            danger = selected if selected and selected <= 3 else 2
+            boss_name = selected if selected and selected > 3 else 6
+            for title, tx, ty in ((danger, bx, by + 33 * f), (boss_name, x, y + 33 * f)):
                 if not widths[title - 1]:
                     continue
-                badge(title_sample(s, title, max(.48, artwork)), tx, ty, s["titleAlpha"])
+                badge(title_sample(s, title, title_zoom), tx, ty, s["titleAlpha"])
     mode = s["mode"]
     rx = cx * s["rangeX"] * 0.01
     ry = cy * s["rangeY"] * 0.01
     floor = min(ry, cy - s["bottom"] * k)
+    unit = k
     if mode == "Map":
-        zoom = scale / 0.70 if mini else scale
-        rx, ry = (285 * zoom, 143 * zoom) if mini else (428 * zoom, 253 * zoom)
+        # Match compute/nav/layout.hlsli and the nominal map pitch in
+        # pixel/ui/overlay.hlsl. Narrow viewports reach the aspect bound first.
+        unit = scale / .70 if mini else scale
+        screen = rw * 1080 / rh
+        rx = min(285, .16*screen-16) * unit if mini else min(428, .24*screen-16) * unit
+        ry = (143 if mini else 253) * unit
         floor = ry
         cx, cy = mx, my
-    if s["navigation"] and guides and mode in ("Full", "Map") and not (mode == "Map" and not showmap):
+    if s["navigation"] and guides and mode in ("Full", "Map"):
         if mode == "Full":
             d.rectangle((0, h - s["bottom"] * k, w, h), fill=(168, 112, 41, 19))
         for x in range(int(cx - rx), int(cx + rx), 9):
             for y in (cy - ry, cy + floor):
-                d.line((x, y, x + 4, y), fill=(232, 183, 108, 124))
+                d.line((x, y, min(cx+rx, x+4), y), fill=(232, 183, 108, 124))
         for y in range(int(cy - ry), int(cy + floor), 9):
             for x in (cx - rx, cx + rx):
-                d.line((x, y, x, y + 4), fill=(232, 183, 108, 124))
-    labels = nw.label_table(s) if s["navigation"] else []
-    pts = [
-        (focus or 81, -0.86, -0.43),
-        (167, 0.36, -0.44),
-        (166, 0.92, 0.23),
-        (92, -0.39, 0.94),
-        (94, -0.11, 0.035),
-    ]
-    pts = [
-        (i, x, y)
-        for i, x, y in pts
-        if s["navigation"] and i not in s["hidden"]
-        and (i != 167 or s["waypoints"])
-        and (i != 92 or s["approximate"])
-        and (i != 94 or s["arrived"])
-    ]
-    a = s["navAlpha"] / 100
-
+                d.line((x, y, x, min(cy+floor, y+4)), fill=(232, 183, 108, 124))
     def marker(x, y, theta, col, near, u, approx=False):
         if not s["arrows"]:
             return
+        if s["diamondTint" if near else "arrowTint"]:
+            col = s["diamondColor" if near else "arrowColor"]
         size = s["arrowSize"] if not near and s["separateArrow"] else s["markerScale"]
-        r = max(2., (7 if near else 10.5) * u * size / 100)
-        alpha = a*s["diamondAlpha" if near else "arrowAlpha"]/100
+        r = (7 if near else 10.5) * u * size / 100
+        alpha = nav_alpha*s["diamondAlpha" if near else "arrowAlpha"]/100
+        if not alpha:
+            return
         hue = tint(col, alpha)
         width = max(1, round(s["stroke"]*.1*u*size/100))
         if near:
@@ -392,7 +509,9 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
         else:
             d.polygon(poly, fill=hue)
 
-    import math
+    if pts and s["labels"]:
+        layout = "head" if mode in ("Head", "Feet") else "edge"
+        text_widths = _widths(tuple(labels), lang, s["font"], s["fontSize"], layout)
 
     for j, (i, x, y) in enumerate(pts):
         col = s[
@@ -409,62 +528,57 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
         if s["estimateTint"] and i == 92:
             col = s["estimateColor"]
         col = s["targetColors"].get(str(i), col)
-        if mode == "Map" and not showmap:
-            break
         if mode in ("Head", "Feet"):
             u = k * nw.modes.panel_scale(s)
             cols = s["columns"]
             row, column = divmod(j, cols)
             rows = (len(pts)+cols-1)//cols
             line = pts[row*cols:(row+1)*cols]
-            face = font(max(10,round(s["fontSize"]*u)),lang,s["font"])
-            sizes = [(face.getlength(labels[key])+40*u if s["labels"] else 44*u) for key,_,_ in line]
+            sizes = [(text_widths[key]+40 if s["labels"] else 44)*u for key,_,_ in line]
             if not s["autoWidth"] and s["labels"]:
-                sizes = [_widest(face,tuple(labels))+40*u]*len(line)
+                sizes = [(max(text_widths)+40)*u]*len(line)
             gap = s["colGap"]*u
             span = sum(sizes)+(len(sizes)-1)*gap
             xx = w*(.5+s["offsetX"]/1000)-span*.5+sum(sizes[:column])+column*gap+sizes[column]*.5
             yy = h*nw.modes.panel_y(s)+(row-(rows-1.5 if rows>1 else 0))*(30+s["rowGap"])*u
-            if s["labels"]:
-                plate(
-                    xx,
-                    yy,
-                    labels[i],
-                    col,
-                    a,
-                    s["fontSize"] * s["panelScale"] / 100,
-                    s["plateAlpha"] / 100,
-                    s["font"],
-                )
+            plate(xx, yy, sizes[column]/2, u, labels[i] if s["labels"] else "",
+                  col, 14*u if s["arrows"] else 0)
             marker(
                 xx - (sizes[column]/2-15*u if s["labels"] else 0),
                 yy,
-                math.atan2(y, x),
+                atan2(y, x),
                 col,
                 i == 94 or (i == 167 and s["diamondRadius"] >= 10),
                 u, i == 92,
             )
         else:
-            dx = x * w
-            dy = y * h
+            dx, dy = x * w, y * h
             pin = i == 94
+            if pin and mode == "Map":
+                # A nearby pin belongs to the map, even on ultrawide screens.
+                dx, dy = -110*scale, 35*scale
             ratio = 1 if pin else max(abs(dx) / rx, abs(dy) / (ry if dy < 0 else floor))
             xx = cx + dx / ratio
             yy = cy + dy / ratio
+            u = unit * content / (.9375 if mode == "Map" else 1)
             if s["labels"]:
-                tx = (
-                    xx
-                    if pin
-                    else xx
-                    - (
-                        math.copysign(91 * k, dx)
-                        if abs(dx) / rx >= abs(dy) / (ry if dy < 0 else floor)
-                        else 0
-                    )
-                )
-                ty = yy + 36 * k if pin or dy < 0 else yy - 36 * k
-                plate(tx, ty, labels[i], col, a, s["fontSize"], s["plateAlpha"] / 100, s["font"])
-            marker(xx, yy, math.atan2(dy, dx), col, pin, k * content, i == 92)
+                # The placement pass reserves the unscaled caption. Keep the
+                # near-edge gap even when the user reduces the text size.
+                half = text_widths[i]/2 + 6
+                pitch = max(unit, u)
+                tx, ty = xx, yy
+                if pin:
+                    ty += 25*pitch
+                elif abs(dx) / rx >= abs(dy) / (ry if dy < 0 else floor):
+                    tx -= copysign((half+20)*pitch, dx)
+                else:
+                    ty -= copysign(29*pitch, dy)
+                safe_x = max(0, (cx if pin and mode == "Full" else rx) - (half+2)*pitch)
+                safe_y = max(0, (cy if pin and mode == "Full" else ry) - 17*pitch)
+                tx = min(cx+safe_x, max(cx-safe_x, tx))
+                ty = min(cy+floor-17*pitch, max(cy-safe_y, ty))
+                plate(tx, ty, half*u, u, labels[i], col)
+            marker(xx, yy, atan2(dy, dx), col, pin, 1.2*u, i == 92)
     if guides:
         y = h - 39 * k
         for j in range(8):
@@ -481,4 +595,8 @@ def render(s, width, height, showmap=True, home="center", guides=True, focus=Non
             point(x, h - 101 * k, 80 * k, "#14171b")
             point(x, h - 101 * k, 73 * k, color)
             point(x - 17 * k, h - 124 * k, 27 * k, (255, 255, 255, 30))
-    return Image.alpha_composite(img.convert("RGBA"), ink).convert("RGB")
+    # Keep a single cached background. Avoid two full-size RGBA conversions
+    # while inspecting the original 3840 x 2160 image.
+    result = img.copy()
+    result.paste(ink, mask=ink)
+    return result, s

@@ -4,6 +4,9 @@
 static const uint SESSION_OFFSET=248u;
 static const uint SESSION_TAG=0x534e4233u, WAIT_ENV=1u, PROBE=2u, CANDIDATE=4u,
     LOCKED=8u,HAS_DEPARTURE=16u,ACT_SHIFT=5u,WORLD_SEEN=256u,RETIRED=512u;
+// Once locked, stamp dates the last periodic probe or exact check.
+// The upper bits carry a replacement search cursor, never a lock veto.
+static const uint WORK_SHIFT=10u;
 struct Session {uint stamp,state,seed,departure,motion;};
 groupshared Session session;
 // skipHistory is shared with p3ReadN. Values 0/1 mean reuse/reset.
@@ -71,9 +74,13 @@ void beginSession(uint pitch,uint tick,bool world){
         bool gap=dt>1u&&dt<0x80000000u;
         if(gap||((s.state&PROBE)&&dt!=0u)){
             // Never promote an observation across a gap or layout change.
-            if(dt==1u&&!changed&&(s.state&CANDIDATE))
+            if(dt==1u&&!changed&&(s.state&CANDIDATE)){
+                // A single old-town frame can follow the exit. Keep its
+                // candidate for a bare landing but check this frame before
+                // publishing when the new town is already visible.
                 s.state=LOCKED|(s.state&(HAS_DEPARTURE|(7u<<ACT_SHIFT)));
-            else{
+                s.stamp=tick-nav::CHECK_INTERVAL;
+            }else{
                 s=(Session)0;
                 s.state=RETIRED;
             }
@@ -83,13 +90,20 @@ void beginSession(uint pitch,uint tick,bool world){
             s.state=WAIT_ENV|PROBE|RETIRED;
         }
     }else if(!shape)s.state=RETIRED;
-    s.stamp=tick;
+    if(!(s.state&LOCKED))s.stamp=tick;
     session=s;
 }
 
 void finishSession(uint pitch){
     Session s=session;
     if(packet[0]==nav::SEED_KEY&&packet[2]==~packet[1]&&packet[7]==nav::SEED_OK){
+        // A unique replacement invalidates the previous departure proof too.
+        if((s.state&LOCKED)&&s.seed!=packet[1]){
+            s.state&=WORLD_SEEN;
+            s.motion=s.departure=0u;
+        }
+        if(!(s.state&LOCKED)||needSeed==nav::CHECK_ATTEMPT||
+           env[49].z-s.stamp>=nav::CHECK_INTERVAL)s.stamp=env[49].z;
         if(!(s.state&LOCKED)){
             s.seed=packet[1];
             if(s.state&PROBE)s.state|=CANDIDATE;
@@ -103,6 +117,7 @@ void finishSession(uint pitch){
             }
         }
     }
+    s.state=(s.state&((1u<<WORK_SHIFT)-1u))|(nav::replacement<<WORK_SHIFT);
     if(env[52].w==1u&&!(s.state&PROBE))s.state|=WORLD_SEEN;
     storeSession(s,pitch);
 }

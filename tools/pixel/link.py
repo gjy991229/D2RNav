@@ -12,7 +12,17 @@ SPRITES = (1, 2, 4)
 
 
 def _native_patch(restore):
-    """Compile one resource-free UV prologue for solid, mask and two-texture PS."""
+    """Only the two-texture shaders need horizontal texel-boundary recovery."""
+    plain = _compile_native_patch(restore)
+    dual = _compile_native_patch("#define DUAL_TEXTURE_UI 1\n" + restore)
+
+    def patch(raw, index):
+        return (dual if index in (5, 6) else plain)(raw, index)
+    return patch
+
+
+def _compile_native_patch(restore):
+    """Compile a resource-free UV prologue for the stock shaders."""
     shader = d3dcompile.compile_resolve(restore + """
 float2 main(float4 position:SV_Position, float4 plane:TEXCOORD0,
             nointerpolation float4 box:TEXCOORD1, float4 frame:TEXCOORD2):SV_Target{
@@ -22,9 +32,14 @@ float2 main(float4 position:SV_Position, float4 plane:TEXCOORD0,
     signature = dict(gl.chunks(shader))[b"ISGN"]
     version, decl, ops = parts(shader)
     inputs = [x for x in decl if opcode(x) == 98]
-    writes = [i for i, op in enumerate(ops) if op[1:3] == [0x102032, 0]]
+    # The compiler may write the two coordinates in separate branches.
+    # Redirect every o0 write and retain its original component mask.
+    writes = [i for i, op in enumerate(ops)
+              if len(op) >= 3 and op[1] & 0xfffff000 == 0x102000]
     if ([x[2] for x in inputs] != [1, 2, 3] or
             not writes or gl.uint(signature, 0) != 4 or
+            any(ops[i][1] not in (0x102012, 0x102022, 0x102032) or ops[i][2] != 0
+                for i in writes) or
             any(opcode(x) not in (106, 98, 101, 104) for x in decl) or
             opcode(ops[-1]) != 62 or any(opcode(x) in (62, 63) for x in ops[:-1])):
         raise ValueError("Unexpected native UV prologue")
@@ -40,8 +55,9 @@ float2 main(float4 position:SV_Position, float4 plane:TEXCOORD0,
         scratch = max(gl.temps(d)[1], gl.temps(decl)[1])
         gl.temps(d)[1] = scratch + 1
         prefix = [op.copy() for op in ops[:-1]]
-        for i in writes:  # o0.xy -> rScratch.xy
-            prefix[i][1:3] = [0x100032, scratch]
+        for i in writes:  # OUTPUT -> TEMP
+            prefix[i][1] -= 0x2000
+            prefix[i][2] = scratch
         # Stock 95039 uses v1.xy before coordinate transforms in PS 5 and 6.
         # Redirect those reads, never the derived sample coordinates.
         reads = 0

@@ -133,7 +133,7 @@ class MonsterLabels(unittest.TestCase):
         profile = nw.settings({})
         self.assertEqual({k: profile[k] for k in labels.DEFAULT_PROFILE}, labels.DEFAULT_PROFILE)
         names = "".join(labels.name(profile, i) for i in labels.IDS)
-        self.assertEqual(names, "冥鬼月安督墨波巴伊鸦格罗召尼铁海牛分塔马科")
+        self.assertEqual(names, "冥鬼月安督墨波巴衣鸦格罗召尼铁海牛分塔马科")
         self.assertEqual([i for i in labels.IDS if labels.framed(profile, i)], [1, 2, 3])
         self.assertEqual(profile["hiddenMonsterNames"], [17])
         self.assertEqual(labels.widths(profile), (1,) * 16 + (0,) + (1,) * 4)
@@ -183,7 +183,7 @@ class MonsterLabels(unittest.TestCase):
     def test_reject_invalid_import(self):
         for change in (
             dict(monsterLabels={"zhCN": {"0": "任"}}), dict(monsterLabels={"zhCN": {"22": "任"}}),
-            dict(monsterLabels={"unknown": {"1": "任"}}), dict(monsterLabelSize=23),
+            dict(monsterLabels={"unknown": {"1": "任"}}), dict(monsterLabelSize=25),
             dict(monsterLabelFrames={"1": 1}), dict(monsterLabelColors={"1": "fff"}),
             dict(hiddenMonsterNames=[True]), dict(hiddenMonsterNames=[1, 1]),
             *(dict(monsterLabels={"zhCN": {"2": value}}) for value in
@@ -194,7 +194,7 @@ class MonsterLabels(unittest.TestCase):
 
     @unittest.skipUnless((typeface.SYSTEM / "msyhbd.ttc").is_file(), "Windows Chinese font required")
     def test_maximum(self):
-        for size in (14, 22):
+        for size in nw.RANGES["monsterLabelSize"]:
             s = nw.settings(dict(monsterLabelSize=size, hiddenMonsterNames=[], monsterLabels={
                 "zhCN": {str(i): "恰好六个汉字" for i in labels.IDS}
             }))

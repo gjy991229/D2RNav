@@ -3,6 +3,11 @@
 // room list or links. The crypt and Durance exit presets are single-file.
 static uint allowedRules,landingFrom;
 static uint adaptiveInfo;
+// A tower floor has no waypoint or landmark. Its checked signal word can
+// hold the other down stair when exactly one lower rule competes with Hell.
+// Mark it as non-station evidence. Never use it as an arrival by itself.
+static uint otherTowerStair;
+static bool leftOtherStair;
 // Fixed, disjoint 1000-subtile rectangles. Resolve before loading the
 // outdoor atlas. The level family and room size are the only maze fields
 // used by this path, so the non-entrance preset banks stay untouched.
@@ -82,13 +87,19 @@ uint3 inspectStops(int2 low,int pitch){
 }
 uint previousLevel(){return area<=19?17:area==100?83:area-1;}
 
+// This distance admits candidates. A delayed first sample can be closer
+// to another layout's entrance, even exactly on it.
+uint landingDistance(uint3 pins){
+ bool site=area==101&&stationAct==3&&inside(stationPos,orig,span);
+ if(!site&&!landingFrom)return 0;
+ uint entry=site?pins.z:landingFrom==previousLevel()?pins.x:pins.y;
+ if(!entry)return 0xffffffffu;
+ int2 delta=abs((site?stationPos:person)-orig-unpack(entry-1));
+ uint distance=uint(max(delta.x,delta.y));
+ return distance<=(site?3u:12u)?distance:0xffffffffu;
+}
 bool atLanding(uint3 pins){
- if(area==101&&stationAct==3&&inside(stationPos,orig,span))
-  return all(abs(stationPos-orig-unpack(pins.z-1))<=3);
- if(!landingFrom)return true;
- bool up=landingFrom==previousLevel();
- uint entry=up?pins.x:pins.y;
- return entry&&all(abs(person-orig-unpack(entry-1))<=12);
+ return landingDistance(pins)!=0xffffffffu;
 }
 void publishStops(uint3 p){
  if(p.x)mark(previousLevel(),unpack(p.x-1));

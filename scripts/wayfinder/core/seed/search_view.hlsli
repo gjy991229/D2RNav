@@ -5,10 +5,17 @@ gridDelta=((slot&1)?alternate.x:0)+((slot&2)?31*alternate.y:0);
 fromGuard=(useGuard&(1u<<slot))!=0;
 #endif
 uint models=fromGuard?guardCount(face):modelCount(face);
+#ifdef EDGE_RETRY
+if(bank)models=5;
+if(face==5)models=resumeAt==4u?2u:4u;
+#endif
 uint width=WORKERS/models,extra=WORKERS%models;
 uint job=lane<extra*(width+1)?lane/(width+1):(lane-extra)/width;
 uint share=width+uint(job<extra);
 uint task=lane-job*width-min(job,extra);
+#ifdef EDGE_RETRY
+if(face==5)job+=4u*(resumeAt-1u);
+#endif
 #if defined(WF_BIN_PACKET) && WORKERS == 512
 // Kurast's twelve primary schedules have unequal search costs.
 // Give each a contiguous range and number its tasks from zero.

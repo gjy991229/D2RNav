@@ -122,6 +122,11 @@ bool p3Committed(uint sid,uint now,out uint stamp){
  return a==0xd2440110u+sid&&d==descriptor&&
         check==f&&now-c<=1u&&c-b<=1u&&now-b<=1u;
 }
+// M402 and M403 differ only in the live regular point's immunity payload.
+// Its decoder uses bit zero of this same word on the selected route.
+bool p3MonsterVersion(uint version){
+ return (version&~1u)==0x4d570402u;
+}
 // Every caller already checked p3HasField. Only complete, current packets
 // may transition to state zero. Keep the payload's independent stamp check.
 P3Stream p3Packet(uint sid,uint now){
@@ -134,7 +139,7 @@ P3Stream p3Packet(uint sid,uint now){
           if(r.mode==0u || (r.mode&0xfffffffcu)==0x57460100u)r.state=0u;
        }else{
           r.mode=p3FastWord(1u,80u);
-          [branch]if((r.mode&0xffffff30u)==0x50334d20u && p3FastWord(1u,111u)==0x4d570402u){
+          [branch]if((r.mode&0xffffff30u)==0x50334d20u && p3MonsterVersion(p3FastWord(1u,111u))){
              r.regular=p3FastWord(1u,0u);r.special=p3FastWord(1u,1u);
              if(r.regular<=1024u&&r.special<=32u)r.state=0u;
           }
@@ -160,7 +165,7 @@ P3Stream p3Volume(uint now){
           r.state=3u;r.mode=p3Grid(80u);
           [branch]if((r.mode&0xffffff10u)==0x50334d10u){
              r.state=7u;
-             [branch]if((r.mode&32u)&&p3Grid(111u)==0x4d570402u){
+             [branch]if((r.mode&32u)&&p3MonsterVersion(p3Grid(111u))){
                 r.regular=p3Grid(0u);r.special=p3Grid(1u);
                 r.state=(r.regular<=1024u&&r.special<=32u)?0u:4u;
              }

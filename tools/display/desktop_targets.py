@@ -1,25 +1,31 @@
 """Native developer-only target list. Edits are isolated until the user applies them."""
+import re
+import tkinter as tk
+import unicodedata
 from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
-import re
-import tkinter as tk
 from tkinter import colorchooser, filedialog, messagebox, ttk
-import unicodedata
 
-from desktop_common import LANGUAGES, language_keys, switch_language, base_names
 import styles
 import translations
 import typeface
-from tools.display import advanced
+from desktop_common import LANGUAGES, base_names, language_keys, switch_language
 
+from tools.display import advanced
+from tools.display.editor_i18n import error_text, tr
 
 SAMPLES = (81, 167, 166, 92, 94)
 ARRIVED = {94}
 IDS = tuple(dict.fromkeys((*SAMPLES, *(i for i, v in enumerate(styles.NAMES) if v))))
 KINDS = {"quest": "任务", "boss": "首领", "normal": "普通目标", "waypoint": "小站"}
-VIEWS = ("全部目标", "预览中的目标", "已隐藏", "已修改", "翻译匹配", "需手动核对")
+VIEWS = ("全部目标", "预览示例", "已隐藏", "已修改", "翻译匹配", "需手动核对")
 MODES = {"Full": "全屏", "Map": "小地图", "Head": "头顶", "Feet": "脚下", "head": "头顶", "feet": "脚下", "edge": "边缘"}
+
+
+def _language(key):
+    # Ordinary language names are endonyms, just like the game language selector.
+    return tr(LANGUAGES[key]) if key in ("compact", "sgCN") else LANGUAGES[key]
 
 
 def _valid(text):
@@ -58,7 +64,7 @@ class TargetDraft:
         self.style = deepcopy(style)
         self.keys = {int(k): " / ".join(v) for k, v in translations.keys().items()}
         self.search_text = {
-            i: " ".join((f"{i:03}", KINDS[self.category(i)], self.keys.get(i, ""),
+            i: " ".join((f"{i:03}", KINDS[self.category(i)], tr(KINDS[self.category(i)]), self.keys.get(i, ""),
                          styles.NAMES[i], *(table[i] for table in styles.LOCALIZED.values()))).casefold()
             for i in IDS
         }
@@ -109,9 +115,9 @@ class TargetDraft:
     def problem(self):
         for i in IDS:
             if not _valid(self.name(i)):
-                return f"编号 {i} 的名称无效，请填写 1–{typeface.MAX_CHARS} 个独立字符"
+                return tr("编号 {id} 的名称无效，请填写 1–{limit} 个独立字符", id=i, limit=typeface.MAX_CHARS)
         if self.glyph_count() > typeface.MAX_GLYPHS:
-            return "已超出字库容量，请减少不同字符"
+            return tr("已超出字库容量，请减少不同字符")
         return ""
 
     def validate(self):
@@ -123,10 +129,12 @@ class TargetDraft:
         names = styles.validate(self.style)
         typeface.atlas(names, self.style, self.style["mode"])
 
-    def filter(self, query, view):
+    def filter(self, query, view, kind=None):
         query = query.strip().casefold()
         visible = []
         for i in IDS:
+            if kind and self.category(i) != kind:
+                continue
             info = self.matches.get(i)
             if not (view == 0 or (view == 1 and i in SAMPLES)
                     or (view == 2 and i in self.style["hidden"]) or (view == 3 and self.changed(i))
@@ -148,8 +156,10 @@ class TargetDraft:
                 if path.stat().st_size > translations.MAX_BYTES:
                     raise ValueError("翻译文件超过 16 MiB")
                 batch.append(translations.read(path.read_text(encoding="utf-8-sig")))
+            except UnicodeDecodeError as exc:
+                raise ValueError(f"{path.name} · {tr('请提供 UTF-8 游戏翻译 JSON')}") from exc
             except (ValueError, OSError) as exc:
-                raise ValueError(f"{path.name} · {exc}") from exc
+                raise ValueError(f"{path.name} · {error_text(exc)}") from exc
         if not any(doc["rows"] for doc in batch):
             raise ValueError("没有匹配的游戏 Key，请检查所选翻译表")
         self.files = batch
@@ -225,48 +235,49 @@ INK, SUB, GOLD, RED, MINT = "#f1efe9", "#a0a6af", "#e4ba7b", "#ffa59a", "#70cfb0
 FONT = "Microsoft YaHei UI"
 
 
-def _label(parent, text="", fg=INK, size=9, bold=False, **kwargs):
-    return tk.Label(parent, text=text, fg=fg, bg=parent["bg"], anchor="w", bd=0,
-                    font=(FONT, size, "bold" if bold else "normal"), **kwargs)
+def _label(parent, text="", fg=INK, size=13, bold=False, **kwargs):
+    return tk.Label(parent, text=tr(text), fg=fg, bg=parent["bg"], anchor="w", bd=0,
+                    font=(FONT, -size, "bold" if bold else "normal"), **kwargs)
 
 
-def _button(parent, text, command, primary=False):
-    return tk.Button(parent, text=text, command=command, font=(FONT, 9),
+def _button(parent, text, command, primary=False, compact=False):
+    return tk.Button(parent, text=tr(text), command=command, font=(FONT, -13),
                      bg=GOLD if primary else "#272c33", fg="#1c1811" if primary else INK,
                      activebackground="#f6d19a" if primary else "#353b43",
                      activeforeground="#1c1811" if primary else INK, disabledforeground="#767d85",
                      relief="flat", borderwidth=0, highlightthickness=0, cursor="hand2",
-                     padx=13, pady=6)
+                     padx=8 if compact else 13, pady=3 if compact else 6)
 
 
 def _entry(parent, var, **kwargs):
     return tk.Entry(parent, textvariable=var, bg=BG, fg=INK, insertbackground=INK, relief="flat",
                     bd=5, highlightthickness=1, highlightbackground=LINE, highlightcolor=GOLD,
-                    font=(FONT, 10), **kwargs)
+                    font=(FONT, -14), **kwargs)
 
 
 def _choice(parent, items, command, width=12):
-    box = ttk.Combobox(parent, values=items, state="readonly", width=width, font=(FONT, 9))
+    box = ttk.Combobox(parent, values=items, state="readonly", width=width, font=(FONT, -13))
     if items:
         box.current(0)
     box.bind("<<ComboboxSelected>>", lambda e: command())
+    box.bind("<MouseWheel>", lambda _: "break")
     return box
 
 
 def _check(parent, text, value, command):
-    return tk.Checkbutton(parent, text=text, variable=value, command=command, bg=parent["bg"],
+    return tk.Checkbutton(parent, text=tr(text), variable=value, command=command, bg=parent["bg"],
                           selectcolor=BG, activebackground=parent["bg"], activeforeground=GOLD,
-                          highlightthickness=0, cursor="hand2", font=(FONT, 9), fg=INK, bd=0)
+                          highlightthickness=0, cursor="hand2", font=(FONT, -13), fg=INK, bd=0)
 
 
 class TargetWindow(tk.Toplevel):
-    def __init__(self, parent, style, on_apply):
+    def __init__(self, parent, style, on_apply, on_focus=None):
         self.model = TargetDraft(style)
         super().__init__(parent)
         self.withdraw()
-        self.factor = min(1.32, max(1., float(self.tk.call("tk", "scaling"))*.75))
         self.on_apply = on_apply
-        self.title("目标管理 · D2RNav")
+        self.on_focus = on_focus
+        self.title(tr("目标管理") + " · D2RNav")
         self.transient(parent)
         self.configure(bg=BG, padx=16, pady=13)
         self.columnconfigure(0, weight=1)
@@ -288,14 +299,16 @@ class TargetWindow(tk.Toplevel):
         self.name.trace_add("write", lambda *_: self._edit())
         self.hex.trace_add("write", lambda *_: self._edit())
         self.bind("<Escape>", lambda e: self.destroy())
-        self.bind("<Control-f>", lambda e: self.search.focus_set())
-        self.bind("<Control-Return>", lambda e: self.commit())
+        self.bind("<Control-f>", self._find)
+        # The name entry and tree handle plain Return before toplevel bindings.
+        for widget in (self, self.editor, self.tree, self.file_value):
+            widget.bind("<Control-Return>", self._commit_key)
         self.refresh(top=True)
         self.update_idletasks()
         sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
-        width = min(sw-32, max(int(1110*self.factor), 1180, parent.winfo_width()))
-        height = min(sh-88, max(800, int(620*self.factor)))
-        self.minsize(min(width, int(980*self.factor)), min(height, int(570*self.factor)))
+        width = min(sw-32, max(1180, parent.winfo_width()))
+        height = min(sh-88, 800)
+        self.minsize(min(width, 980), min(height, 570))
         x = (sw-width)//2
         y = max(0, (sh-height-56)//2)
         self.geometry(f"{width}x{height}+{x}+{y}")
@@ -306,10 +319,10 @@ class TargetWindow(tk.Toplevel):
     def _header(self):
         bar = tk.Frame(self, bg=BG)
         bar.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 12))
-        _label(bar, "目标管理", size=14, bold=True).pack(side="left")
-        _label(bar, MODES[self.model.style["mode"]]+"版", GOLD).pack(side="left", padx=12)
+        _label(bar, "目标管理", size=19, bold=True).pack(side="left")
+        _label(bar, MODES[self.model.style["mode"]], GOLD).pack(side="left", padx=12)
         _label(bar, "导航语言", SUB).pack(side="left", padx=(12, 7))
-        self.language = _choice(bar, (), self._switch, width=13)
+        self.language = _choice(bar, (), self._switch, width=17)
         self.language.pack(side="left")
         self.lock = _label(bar, fg=SUB)
         self.lock.pack(side="left", padx=12)
@@ -319,7 +332,7 @@ class TargetWindow(tk.Toplevel):
         box = self.references = tk.Frame(self, bg="#25221c", padx=10, pady=7)
         box.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(0, 12))
         _label(box, "文件语言", GOLD).pack(side="left", padx=(0, 7))
-        self.reference = _choice(box, (), self._change_source, width=15)
+        self.reference = _choice(box, (), self._change_source, width=20)
         self.reference.pack(side="left")
         self.matches = _label(box)
         self.matches.pack(side="left", padx=14)
@@ -335,20 +348,25 @@ class TargetWindow(tk.Toplevel):
         bar = tk.Frame(frame, bg=BG)
         bar.pack(fill="x", pady=(0, 10))
         _label(bar, "搜索", SUB).pack(side="left", padx=(0, 8))
-        self.search = _entry(bar, self.query, width=22)
+        self.search = _entry(bar, self.query, width=9)
         self.search.pack(side="left", fill="x", expand=True)
-        self.view = _choice(bar, VIEWS[:4], lambda: self.refresh(top=True))
-        self.view.pack(side="left", padx=10)
+        self.kinds = (None, *KINDS)
+        self.kind = _choice(bar, [tr("全部分类"), *map(tr, KINDS.values())],
+                            lambda: self.refresh(top=True), width=11)
+        self.kind.pack(side="left", padx=(8, 0))
+        self.views = tuple(map(tr, VIEWS))
+        self.view = _choice(bar, self.views[:4], lambda: self.refresh(top=True), width=13)
+        self.view.pack(side="left", padx=8)
         self.counts = _label(bar, fg=SUB)
         self.counts.pack(side="right")
         style = ttk.Style(self)
         style.configure("Targets.Treeview", background=PANEL, fieldbackground=PANEL,
-                        foreground=INK, rowheight=int(34*self.factor), font=(FONT, 9), borderwidth=0,
+                        foreground=INK, rowheight=34, font=(FONT, -13), borderwidth=0,
                         bordercolor=LINE, lightcolor=LINE, darkcolor=LINE)
         style.map("Targets.Treeview", background=[("selected", "#413426")],
                   foreground=[("selected", "#ffe4b8")])
         style.configure("Targets.Treeview.Heading", background=HEADER, foreground=SUB,
-                        borderwidth=0, padding=(3, 8), font=(FONT, 9),
+                        borderwidth=0, padding=(3, 8), font=(FONT, -13),
                         bordercolor=LINE, lightcolor=HEADER, darkcolor=HEADER)
         style.configure("Targets.Vertical.TScrollbar", background="#444b54",
                         troughcolor=BG, bordercolor=LINE, lightcolor=LINE, darkcolor=LINE,
@@ -359,11 +377,11 @@ class TargetWindow(tk.Toplevel):
         tree = self.tree = ttk.Treeview(frame, selectmode="browse", columns=self.columns,
                                          style="Targets.Treeview", height=8)
         for key, caption, width, fixed in (
-                ("#0", "隐藏", 64, True), ("id", "编号", 56, True),
-                ("default", "默认名称", 174, False), ("kind", "分类", 80, True),
+                ("#0", "隐藏", 75, True), ("id", "编号", 52, True),
+                ("default", "默认名称", 174, False), ("kind", "分类", 86, True),
                 ("key", "游戏 Key", 134, False), ("file", "文件译名", 162, False),
                 ("label", "显示名称", 178, False)):
-            tree.heading(key, text=caption, anchor="center" if fixed else "w")
+            tree.heading(key, text=tr(caption), anchor="center" if fixed else "w")
             tree.column(key, anchor="center" if fixed else "w", width=width,
                         minwidth=width if fixed else 85, stretch=not fixed)
         tree.heading("#0", command=self._toggle_shown)
@@ -386,13 +404,14 @@ class TargetWindow(tk.Toplevel):
         # Prioritize the display name over duplicate keys on narrow screens.
         width = self.tree.winfo_width() if event is None else event.width
         columns = ["id", "default", "kind"]
-        if not self.model.files or width >= 1050*self.factor:
+        if width >= (970 if self.model.files else 675):
             columns.append("key")
         if self.model.files:
             columns.append("file")
         columns.append("label")
         self.tree.configure(displaycolumns=columns)
-        cell = max(85, (width - 206) // (len(columns) - 2))
+        fixed = sum(self.tree.column(key, "width") for key in ("#0", "id", "kind"))
+        cell = max(85, (width - fixed - 6) // (len(columns) - 2))
         for col in columns:
             if col not in ("kind", "id"):
                 self.tree.column(col, width=cell)
@@ -410,39 +429,54 @@ class TargetWindow(tk.Toplevel):
         return icon
 
     def _detail(self):
-        panel = tk.Frame(self, bg=PANEL, width=int(306*self.factor))
+        panel = tk.Frame(self, bg=PANEL, width=328)
         panel.grid(row=2, column=1, sticky="ns")
         panel.pack_propagate(False)
         detail = self.detail = tk.Frame(panel, bg=PANEL, padx=15, pady=10)
         detail.pack(fill="both", expand=True)
-        self.category = _label(detail, fg=GOLD)
-        self.category.pack(fill="x")
-        self.heading = _label(detail, size=12, bold=True, wraplength=int(270*self.factor), justify="left")
+        meta = tk.Frame(detail, bg=PANEL)
+        meta.pack(fill="x")
+        self.category = _label(meta, fg=GOLD)
+        self.category.pack(side="left")
+        _button(meta, "恢复此项", self._reset, compact=True).pack(side="right")
+        self.heading = _label(detail, size=16, bold=True, wraplength=296, justify="left")
         self.heading.pack(fill="x", pady=(3, 0))
-        self.key = _label(detail, fg=SUB, wraplength=int(270*self.factor), justify="left")
+        self.key = _label(detail, fg=SUB, wraplength=296, justify="left")
         self.key.pack(fill="x")
-        _label(detail, f"显示名称    最多 {typeface.MAX_CHARS} 字符", SUB).pack(fill="x", pady=(14, 4))
+        row = tk.Frame(detail, bg=PANEL)
+        row.pack(fill="x", pady=(12, 4))
+        _label(row, tr("显示名称 · 最多 {limit} 字符", limit=typeface.MAX_CHARS), SUB).pack(side="left")
+        self.reset_name = _button(row, "默认名", self._reset_name, compact=True)
+        self.reset_name.pack(side="right")
         self.editor = _entry(detail, self.name)
         self.editor.pack(fill="x")
         self.editor.bind("<Return>", self._next)
         color = tk.Frame(detail, bg=PANEL)
         color.pack(fill="x", pady=11)
         _label(color, "单独颜色", SUB).pack(side="left")
-        self.swatch = tk.Button(color, width=3, cursor="hand2", bd=0, command=self._pick_color)
+        self.swatch = tk.Button(color, width=3, font=(FONT, -13), cursor="hand2", bd=0, command=self._pick_color)
         self.swatch.pack(side="left", padx=(10, 5))
+        self.swatch.bind("<Button-3>", lambda _: self._reset_color())
         self.hexbox = _entry(color, self.hex, width=9)
         self.hexbox.pack(side="left")
-        _button(color, "还原", self._reset).pack(side="right")
+        self.reset_color = _button(color, "默认色", self._reset_color, compact=True)
+        self.reset_color.pack(side="right")
         _check(detail, "隐藏该目标的文字和标记", self.hidden, self._toggle_one).pack(anchor="w")
-        self.hint = _label(detail, fg=SUB, wraplength=int(270*self.factor), justify="left")
-        self.hint.pack(fill="x", pady=7)
-        f = self.source_box = tk.Frame(detail, bg=HEADER, padx=10, pady=8)
-        self.file_title = _label(f, fg=GOLD)
-        self.file_title.pack(fill="x")
-        self.file_value = _label(f, fg=INK, wraplength=int(252*self.factor), justify="left")
-        self.file_value.pack(fill="x", pady=(5, 0))
-        self.single = _button(f, "采用此项", self._adopt_one)
-        self.single.pack(anchor="w", pady=(7, 0))
+        self.hint = _label(detail, fg=SUB, wraplength=296, justify="left")
+        f = self.source_box = tk.Frame(detail, bg=HEADER, padx=10, pady=7)
+        reference = tk.Frame(f, bg=HEADER)
+        reference.pack(fill="x", pady=(0, 4))
+        self.file_title = _label(reference, fg=GOLD)
+        self.file_title.pack(side="left")
+        self.single = _button(reference, "采用此项", self._adopt_one, compact=True)
+        self.single.pack(side="right")
+        self.file_value = tk.Text(f, height=2, width=1, wrap="char", bg=HEADER, fg=INK, font=(FONT, -13),
+                                  highlightthickness=0, bd=0, state="disabled")
+        scroll = ttk.Scrollbar(f, orient="vertical", command=self.file_value.yview,
+                               style="Targets.Vertical.TScrollbar")
+        self.file_value.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        self.file_value.pack(fill="both", expand=True)
         self.empty = _label(panel, "当前筛选条件没有匹配项", SUB)
 
     def _footer(self):
@@ -453,69 +487,79 @@ class TargetWindow(tk.Toplevel):
         _button(foot, "取消", self.destroy).pack(side="right", padx=12)
         self.budget = _label(foot, fg=SUB)
         self.budget.pack(side="right", padx=14)
-        self.notice = _label(foot, fg=SUB, wraplength=555, justify="left")
+        self.notice = _label(foot, fg=SUB, wraplength=540, justify="left")
         self.notice.pack(fill="x", expand=True)
 
-
     def _error(self, error):
-        messagebox.showerror("目标管理", str(error), parent=self)
+        messagebox.showerror(tr("目标管理"), error_text(error), parent=self)
 
     def _status(self, message=""):
         m = self.model
         hidden = m.style["hidden"]
-        self.counts.configure(text=f"{len(self.shown)} / {len(IDS)}  ·  已隐藏 {len(hidden)}")
+        self.counts.configure(text=tr("{shown} / {total}  ·  已隐藏 {hidden}",
+                                      shown=len(self.shown), total=len(IDS), hidden=len(hidden)))
         n = sum(i in hidden for i in self.shown)
         self.tree.heading("#0", image=self.ticks[0 if not n else 1 if n == len(self.shown) else 2])
         error = m.problem()
-        if self.selection and not re.fullmatch("#[a-fA-F0-9]{6}", self.hex.get()):
-            error = "单独颜色需要六位十六进制数，例如 #FF7468"
-        self.budget.configure(text=f"字库 {m.glyph_count()} / {typeface.MAX_GLYPHS}", fg=RED if error else SUB)
+        if self.selection:
+            key = str(self.selection)
+            invalid_color = not re.fullmatch("#[a-fA-F0-9]{6}", self.hex.get())
+            if invalid_color:
+                error = tr("单独颜色需要六位十六进制数，例如 #FF7468")
+            self.reset_name.configure(state="normal" if key in m.style["labels"] else "disabled")
+            self.reset_color.configure(state="normal" if invalid_color or key in m.style["colors"] else "disabled")
+        self.budget.configure(text=tr("字库 {count} / {limit}", count=m.glyph_count(), limit=typeface.MAX_GLYPHS),
+                              fg=RED if error else SUB)
         self.apply_button.configure(state="disabled" if error else "normal")
         self.language.configure(state="disabled" if error else "readonly")
         if m.files:
             count = len(m.candidates(self.shown, self.replace.get()))
             missing = m.source == styles.KOREAN and not typeface.korean_available()
-            self.bulk.configure(text=f"采用 {count} 项译名",
+            self.bulk.configure(text=tr("采用 {count} 项译名", count=count),
                                 state="disabled" if not count or error or missing else "normal")
             info = m.matches.get(self.selection)
             enabled = (info and info.can_use and not missing and not error
                        and (m.source != m.locale or info.text != m.name(self.selection)))
             self.single.configure(state="normal" if enabled else "disabled")
             if missing:
-                message = "系统缺少 Malgun Gothic，暂时无法采用韩文"
+                message = tr("系统缺少 Malgun Gothic，暂时无法采用韩文")
             if not message:
-                message = (f"采用后切换为 {LANGUAGES[m.source]}，各语言的修改独立保留。"
-                           if m.source != m.locale else "批量采用仅限当前列表，跳过共用键和冲突。")
-        self.notice.configure(text=error or message or "点击首列勾选隐藏，点击表头批量切换。双击目标编辑名称。",
+                message = (tr("采用后切换为 {lang}，各语言的修改独立保留。", lang=_language(m.source))
+                           if m.source != m.locale else tr("批量采用仅限当前列表，跳过共用键和冲突。"))
+        self.notice.configure(text=error or message or tr("点击首列勾选隐藏，点击表头批量切换。双击目标编辑名称。"),
                               fg=RED if error else MINT if message else SUB)
 
     def _values(self, i):
         m = self.model
         info = m.matches.get(i)
-        translation = "—" if not info else info.warning or info.text
+        translation = "—" if not info else tr(info.warning) or info.text
         hidden = i in m.style["hidden"]
-        return dict(image=self.ticks[int(hidden)], tags=("hidden" if hidden else "changed" if m.changed(i) else "",),
-                    values=(f"{i:03}", base_names(m.style)[i], KINDS[self.model.category(i)],
-                            m.keys.get(i, "手动设置"), translation[:60], m.name(i)))
+        return {
+            "image": self.ticks[int(hidden)],
+            "tags": ("hidden" if hidden else "changed" if m.changed(i) else "",),
+            "values": (f"{i:03}", base_names(m.style)[i], tr(KINDS[m.category(i)]),
+                       m.keys.get(i, tr("手动设置")), translation[:60], m.name(i)),
+        }
 
     def refresh(self, top=False, message=""):
         m, tree = self.model, self.tree
         self.lang_ids = language_keys(m.style)
-        self.language.configure(values=[LANGUAGES[k] for k in self.lang_ids])
+        self.language.configure(values=[_language(k) for k in self.lang_ids])
         self.language.current(self.lang_ids.index(m.locale))
-        self.lock.configure(text="韩文 · Malgun Gothic 已锁定" if m.locale == styles.KOREAN else "")
+        self.lock.configure(text=tr("韩文 · Malgun Gothic 已锁定") if m.locale == styles.KOREAN else "")
         if m.files:
             self.references.grid()
-            self.reference.configure(values=[f"{LANGUAGES[k]} · {k}" for k in m.languages])
+            self.reference.configure(values=[f"{_language(k)} · {k}" for k in m.languages])
             self.reference.current(m.languages.index(m.source))
             review = sum(bool(info.warning) for info in m.matches.values())
-            self.matches.configure(text=f"{len(m.files)} 个文件 · 匹配 {len(m.matches)} 项 · 需核对 {review} 项")
+            self.matches.configure(text=tr("{files} 个文件 · 匹配 {matches} 项 · 需核对 {review} 项",
+                                           files=len(m.files), matches=len(m.matches), review=review))
         else:
             self.references.grid_remove()
-        self.view.configure(values=VIEWS if m.files else VIEWS[:4])
+        self.view.configure(values=self.views if m.files else self.views[:4])
         if self.view.current() < 0:
             self.view.current(0)
-        self.shown = m.filter(self.query.get(), self.view.current())
+        self.shown = m.filter(self.query.get(), self.view.current(), self.kinds[self.kind.current()])
         self._fit_columns()
         position = 0 if top else tree.yview()[0]
         tree.delete(*tree.get_children())
@@ -540,25 +584,31 @@ class TargetWindow(tk.Toplevel):
         self.selection = i
         self.filling = True
         try:
-            self.category.configure(text=f"{i:03}  /  {KINDS[self.model.category(i)]}")
+            self.category.configure(text=f"{i:03}  /  {tr(KINDS[m.category(i)])}")
             title = base_names(m.style)[i]
             self.heading.configure(text=title)
-            self.key.configure(text=m.keys.get(i, "手动设置"))
+            self.key.configure(text=m.keys.get(i, tr("手动设置")))
             self.name.set(m.name(i))
             self._color(m.color(i))
             self.hidden.set(i in m.style["hidden"])
             hint = ("仅用于展示首领样式。" if i == styles.DEMO_BOSS else
                     "预览中已抵达，可单独指定颜色。" if i in ARRIVED else
                     "名称留空后使用默认名称。")
-            self.hint.configure(text=hint)
             info = m.matches.get(i)
             if info:
-                self.file_title.configure(text=LANGUAGES[m.source]+"  ·  "+(info.warning or "文件译名"))
+                self.hint.pack_forget()
+                self.file_title.configure(text=tr(info.warning or "文件译名"))
                 label = " / ".join(info.values).replace("\r", " ").replace("\n", " ")
-                self.file_value.configure(text=(label if len(label) <= 80 else label[:79]+"…") or "—")
-                self.source_box.pack(fill="x")
+                self.file_value.configure(state="normal")
+                self.file_value.delete("1.0", "end")
+                self.file_value.insert("1.0", (label if len(label) <= 80 else label[:79]+"…") or "—")
+                self.file_value.yview_moveto(0)
+                self.file_value.configure(state="disabled")
+                self.source_box.pack(fill="x", pady=(8, 0))
             else:
                 self.source_box.pack_forget()
+                self.hint.configure(text=tr(hint))
+                self.hint.pack(fill="x", pady=7)
         finally:
             self.filling = False
 
@@ -581,7 +631,7 @@ class TargetWindow(tk.Toplevel):
         self.swatch.configure(bg=color, activebackground=color)
 
     def _pick_color(self):
-        value = colorchooser.askcolor(self.model.color(self.selection), parent=self, title="单独颜色")[1]
+        value = colorchooser.askcolor(self.model.color(self.selection), parent=self, title=tr("单独颜色"))[1]
         if value:
             self._color(value)
 
@@ -597,6 +647,15 @@ class TargetWindow(tk.Toplevel):
             self.selection = int(i)
             self._toggle_one()
             return "break"
+
+    def _find(self, _event):
+        self.search.focus_set()
+        self.search.select_range(0, "end")
+        return "break"
+
+    def _commit_key(self, _event):
+        self.commit()
+        return "break"
 
     def _focus_name(self, event):
         if (self.selection is not None and
@@ -632,6 +691,13 @@ class TargetWindow(tk.Toplevel):
         self.model.reset(self.selection)
         self.refresh()
 
+    def _reset_name(self):
+        self.name.set(base_names(self.model.style)[self.selection])
+
+    def _reset_color(self):
+        self.model.style["colors"].pop(str(self.selection), None)
+        self._color(self.model.color(self.selection))
+
     def _switch(self):
         try:
             self.model.switch(self.lang_ids[self.language.current()])
@@ -641,8 +707,8 @@ class TargetWindow(tk.Toplevel):
         self.refresh()
 
     def _import(self):
-        paths = filedialog.askopenfilenames(parent=self, title="导入游戏翻译 JSON",
-                                             filetypes=[("游戏翻译 JSON", "*.json")])
+        paths = filedialog.askopenfilenames(parent=self, title=tr("导入游戏翻译 JSON"),
+                                             filetypes=[(tr("游戏翻译 JSON"), "*.json")])
         if not paths:
             return
         try:
@@ -651,7 +717,8 @@ class TargetWindow(tk.Toplevel):
             self._error(error)
             return
         self.replace.set(False)
-        self.view.configure(values=VIEWS)
+        self.kind.current(0)
+        self.view.configure(values=self.views)
         self.view.current(4)
         if self.query.get():
             self.query.set("")
@@ -679,9 +746,9 @@ class TargetWindow(tk.Toplevel):
         except ValueError as error:
             self._error(error)
             return
-        note = f"已采用 {count} 项译名"
+        note = tr("已采用 {count} 项译名", count=count)
         if count < len(ids):
-            note += f"，另有 {len(ids)-count} 项超出字库容量，保留原名。"
+            note += " " + tr("另有 {count} 项超出字库容量，保留原名。", count=len(ids)-count)
         self.refresh(message=note)
 
     def commit(self):
@@ -694,8 +761,15 @@ class TargetWindow(tk.Toplevel):
             return
         self.destroy()
         self.on_apply(self.model.style)
+        if self.on_focus is not None:
+            # The preview already includes every sample. It can replace one
+            # sample with a different visible selection without changing the mod.
+            target = self.selection
+            if target in SAMPLES or target in self.model.style["hidden"]:
+                target = None
+            self.on_focus(target)
 
 
-def open_targets(parent, style, on_apply):
+def open_targets(parent, style, on_apply, on_focus=None):
     """Open a modal target editor, returning immediately to the Tk event loop."""
-    return TargetWindow(parent, style, on_apply)
+    return TargetWindow(parent, style, on_apply, on_focus)

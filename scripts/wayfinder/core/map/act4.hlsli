@@ -4,6 +4,34 @@ int2 mesaDoor(int4 a,int4 b){
  int2 lo=max(a.xy,b.xy),hi=min(a.xy+a.zw,b.xy+b.zw);
  return (lo+hi)/2-(hi.x>lo.x?int2(20,0):int2(0,20));
 }
+// The jungle solver has already built a two-way path graph in lookup.
+// Inspect only cells on this seam. A main path takes priority over a shortcut.
+bool jungleGate(uint id,int4 b,int2 lo,int2 hi,out int2 p){
+ p=0;
+ if(!jungleReady)return false;
+ uint own=area==76?0:area==77?3-WORK_AT(398).x:WORK_AT(398).x;
+ uint other=id==76?0:id==77?3-WORK_AT(398).x:WORK_AT(398).x;
+ bool horizontal=hi.x>lo.x;
+ uint d=horizontal?(orig.y<b.y?1:0):(orig.x<b.x?2:3);
+ int lengthAlong=horizontal?hi.x-lo.x:hi.y-lo.y;
+ bool shortcut=false;
+ LOOP for(int offset=0;offset<lengthAlong;offset+=160*int(stepOnce)){
+  int2 base=lo-orig+(horizontal?int2(offset,0):int2(0,offset));
+  int2 tile=min(base/160,int2(1,5));
+  int k=jungleIdx(own,tile.x+tile.y*2);
+  uint4 v=lookup[k],w=lookup[neighbor(k,d)];
+  if(v.x!=own+1||w.x!=other+1)continue;
+  if((v.w&(8u>>d))&&(w.w&(8u>>(d^1u)))){
+   p=base+(horizontal?int2(60,0):int2(0,60));
+   return true;
+  }
+  if(!shortcut&&(v.w&(128u>>d))&&(w.w&(128u>>(d^1u)))){
+   p=base+(horizontal?int2(65,0):int2(0,68));
+   shortcut=true;
+  }
+ }
+ return shortcut;
+}
 bool gatePosition(uint id,out int2 p){
  if(area>=103&&area<=106){
   p=(min(area,id)==103?int2(5160,5086):mesaDoor(rect(area),rect(id)))-orig;
@@ -12,7 +40,15 @@ bool gatePosition(uint id,out int2 p){
  int4 b=rect(id);
  int2 lo=max(orig,b.xy),hi=min(orig+span,b.xy+b.zw);
  p=(lo+hi)/2-orig;
- return !any(hi<lo)&&any(hi!=lo);
+ if(any(hi<lo)||all(hi==lo))return false;
+ uint first=min(area,id);
+ if(first>=76&&max(area,id)<=78)return jungleGate(id,b,lo,hi,p);
+ if(first==40)p=lo-orig+(hi.x>lo.x?int2(92,0):int2(0,67));
+ if(first==75)p.x=lo.x+143-orig.x;
+ if(first==79)p.x=lo.x+(kurastSide?62:342)-orig.x;
+ if(first==80)p.x=lo.x+(kurastSide?340:60)-orig.x;
+ if(first==110)p.y=5106-orig.y;
+ return true;
 }
 bool lavaInside(int2 p,int4 city){
  // WarpLava can only occupy a non-border cell.

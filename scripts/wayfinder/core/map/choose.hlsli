@@ -61,7 +61,7 @@ void resolveArea(uint act){
   }
  }
 #endif
- if(!observedSite&&(area==112||area==117))snowWaypoint();
+ if(area==112||area==117)snowWaypoint(observedSite);
  if(!area)return;
  fixedTargets();
  if(stationArea(area)){

@@ -27,7 +27,9 @@ void locateAndPublish(){
 #endif
  {
   if(face<6||!observed||(fresh&&WF_WORD(221)==stHash))WF_WORD(224)=0;
-  else if(stage&&face>=6&&observed)WF_WORD(224)=0x427019b0u^face;
+  // An unsuccessful fixed retry must return to relative alignment.
+  // stage is zero while a multi-frame solve is still using this origin.
+  else if(stage)WF_WORD(224)=gridFromTown?0u:(0x427019b0u^face);
  }
  WF_WORD(WF_POSITION)=0;
  if(!fresh){
@@ -154,6 +156,8 @@ void locateAndPublish(){
    allowedRules=geomValid?7u^(gh>>29):7u;
    if(!allowedRules||!history)allowedRules=7u;
    landingFrom=last&&act==prior&&connected(last,area)&&!townArea(last)?last:0u;
+   leftOtherStair=geomValid&&landingFrom>=21&&landingFrom<=23&&area==landingFrom+1&&
+      (allowedRules==5u||allowedRules==6u)&&lastSignal==(0x80000000u|prev);
 #endif
    if(area)resolveArea(act);
    if(!area||!inside(person,orig,span)){
@@ -183,6 +187,7 @@ void locateAndPublish(){
     gh=pack(gateHint);rh=pack(riverHint);
 #ifdef WF_BIN_PACKET
     gh|=(7u^allowedRules)<<29;
+    if(!evidence)evidence=otherTowerStair;
 #endif
     WF_WORD(232)=geom;WF_WORD(234)=gh;WF_WORD(235)=rh;WF_WORD(243)=evidence;
     WF_WORD(233)=proof(g,0x48443133u)^geom^(gh*0x9e3779b9u)^(rh*16777619u)^evidence;

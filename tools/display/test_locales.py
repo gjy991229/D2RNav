@@ -37,7 +37,7 @@ class LocaleTests(unittest.TestCase):
         self.assertEqual(set(meta["locales"]), set(EXPECTED))
         self.assertEqual(meta["locales"], styles.LOCALIZED)
         targets = {str(i) for i, name in enumerate(styles.NAMES) if name}
-        self.assertEqual(len(targets), 160)
+        self.assertEqual(len(targets), 162)
         for lang, expected in EXPECTED.items():
             with self.subTest(lang=lang):
                 table = styles.strict_json(styles.LOCALE_FILES[lang].read_bytes())
@@ -133,7 +133,9 @@ class LocaleTests(unittest.TestCase):
                     full, digest, _ = studio.preview(dict(view, tier="full"))
                     package = exporter.package(mode, compiler.compile_style(profile))
                     report = exporter.verify(mode, package)
-                    self.assertEqual(report["changedFiles"], [] if lang == styles.DEFAULT_LOCALE else [nav.PS])
+                    # Even sgCN includes Izual and Lam Esen's Tome now. The pinned
+                    # 2.2.1 archive has neither caption. Only Resolve should differ.
+                    self.assertEqual(report["changedFiles"], [nav.PS])
                     self.assertEqual(report["csSha256"], exporter.info(mode)["csSha256"])
                     self.assertEqual(report["psSha256"], digest)
                     with ZipFile(BytesIO(package)) as archive:

@@ -73,10 +73,17 @@ def targets(config=CONFIG, selection=None):
     def word(row):
         return f"0x{int.from_bytes(row, 'little'):08x}u"
 
-    # Preserve the direct branches used for preset rooms on Radeon. The
-    # only dense table here is the pre-existing four-byte route ID lookup.
-    lines = [f"static const uint WAYPOINT_ID={WAYPOINT};", "static const uint routeIds[137]={",
-             ",".join(word(row[:4]) for row in orders) + "};",
+    # Keep route IDs as immediate operands on Radeon, including custom orders.
+    def route_tree(rows, start=0):
+        if all(row == rows[0] for row in rows):
+            return word(rows[0])
+        mid = len(rows) // 2
+        left = route_tree(rows[:mid], start)
+        right = route_tree(rows[mid:], start + mid)
+        return f"(id<{start + mid}u?{left}:{right})"
+
+    lines = [f"static const uint WAYPOINT_ID={WAYPOINT};",
+             "uint routeIds(uint id){", f" return {route_tree([row[:4] for row in orders])};", "}",
              "uint tailIds(uint id){"]
     for area, row in enumerate(orders):
         if any(row[4:]):

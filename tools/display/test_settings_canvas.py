@@ -1,4 +1,8 @@
 """Windows Tk interaction checks. Run with python -B -m unittest tools.display.test_settings_canvas."""
+import gc
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import tkinter as tk
 import unittest
 from unittest.mock import patch
@@ -13,10 +17,16 @@ class SettingsInteraction(unittest.TestCase):
         self.root.attributes("-alpha", 0)
         self.editor = desktop.Editor(self.root)
         self.canvas = self.editor.scroll
-        self.addCleanup(self.editor.close)
+        self.addCleanup(self._close_editor)
         self.errors = []
         self.root.report_callback_exception = lambda kind, exc, tb: self.errors.append(exc)
         self.root.update()
+
+    def _close_editor(self):
+        self.editor.close()
+        del self.canvas, self.editor, self.root
+        # Finalize Tk callback cycles here, before the GPU tests start timer threads.
+        gc.collect()
 
     def tearDown(self):
         self.root.update()
@@ -91,6 +101,32 @@ class SettingsInteraction(unittest.TestCase):
         self.assertNotIn("rangeX", c.controls)
         self.click("navigation")
         self.assertIn("rangeX", c.controls)
+
+    def test_standard_size_reset_and_empty_import(self):
+        c, e = self.canvas, self.editor
+        standard = desktop.nw.editor_defaults()
+        self.assertEqual(e.s, standard)
+        self.assertEqual(standard["contentScale"], 80)
+        e.set("contentScale", 95)
+        _, y = self.center("contentScale")
+        c._double(SimpleNamespace(x=c.right - 5, y=y))
+        self.assertEqual(e.s, standard)
+        e.set("contentScale", 100)
+        self.click("contentScale", 3)
+        self.assertEqual(e.s, standard)
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "profile.json"
+            with patch.object(desktop.filedialog, "askopenfilename", return_value=str(path)):
+                # A nonempty old profile retains its original missing fields.
+                path.write_text(json.dumps({"mode": "Map"}), encoding="utf-8-sig")
+                e.load()
+                self.assertEqual(e.s["contentScale"], 100)
+                self.assertTrue(e.s["namedBosses"] and e.s["statusDetails"])
+                path.write_text("{}", encoding="utf-8-sig")
+                e.load()
+                self.assertEqual(e.s, standard)
+                e.history(False)
+                self.assertEqual(e.s["mode"], "Map")
 
     def test_all_pages_and_dropdowns(self):
         e, c = self.editor, self.canvas

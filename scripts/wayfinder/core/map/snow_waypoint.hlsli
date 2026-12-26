@@ -1,6 +1,6 @@
 // Arreat Plateau and Frozen Tundra. A barricade fills an entire strip
 // across the four interior cells, so a bit per two-cell strip suffices.
-void snowWaypoint(){
+void snowWaypoint(bool observedSite){
  bool tall=span.y>span.x;
  if(any(span!=(tall?int2(320,800):int2(800,320))))return;
  bool sideGate=area==112&&any(rect(111).zw!=span);
@@ -40,7 +40,12 @@ void snowWaypoint(){
    int extra=pass==1?1:0;
    if(q.x<2||q.x+extra>5)continue;
    if(walls&((1u<<(q.y>>1))|(1u<<((q.y+extra)>>1))))continue;
-   if(pass==1){portalCell=p;break;}
+   if(pass==1){
+    portalCell=p;
+    mark(area==112?126:127,p*40+(tall?int2(27,25):int2(25,27)));
+    if(observedSite)return;
+    break;
+   }
    if(inside(p,portalCell,int2(2,2)))continue;
    markWaypoint(p*40+19);
    return;

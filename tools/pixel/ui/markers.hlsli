@@ -187,9 +187,15 @@ uint liveTint(uint m){
  return m&8u?4u:m&4u?3u:m&16u?5u:m&32u?6u:m&1u?1u:m&2u?2u:0u;
 #endif
 }
-void considerDot(float2 d,uint m,inout float best,inout float2 delta,inout uint mask){
+uint hellImmunity(uint info){return (info>>17)&63u;}
+void considerDot(float2 d,uint code,bool tagged,inout float best,inout float2 delta,inout uint selected){
  float q=dot(d,d);
- if(q<best||(q==best&&m<mask)){best=q;delta=d;mask=m;}
+ bool take=q<best;
+ // Keep the original Hell-mask ordering on ties, independent of tag numbering.
+ [branch]if(q==best&&code!=selected){
+  take=tagged?hellImmunity(actorInfo(code))<hellImmunity(actorInfo(selected)):(code>>1)<(selected>>1);
+ }
+ if(take){best=q;delta=d;selected=code;}
 }
 // Keep the explicit marker scale: removing the division changes FXC output.
 float4 circle(float2 d,uint m){d/=1.0000;
@@ -288,6 +294,26 @@ uint head(uint j,uint limit){
 
 static bool fixedFarm=false;
 
+// Keep the original Hell tint until a valid, same-frame N excludes Hell.
+// The cheap N18 check can only skip validation, never authorize a lower grade.
+uint baseImmunity(uint info){
+ uint result=0u;
+ #if !FIXED_MARKER
+ result=hellImmunity(info);
+ [branch]if((info&0x7fffe0u)&&p3HasField()){
+  uint rules=7u^(p3NByte(18u,3u)>>5);
+  [branch]if(rules>0u&&rules<4u){
+   P3Stream n=p3Packet(2u,env[49].z);
+   [branch]if(n.state==0u&&(n.mode&~1u)==0x57460102u&&n.stamp==gridWord(87u)){
+    result=63u;
+    if(rules&1u)result&=info>>5;
+    if(rules&2u)result&=info>>11;
+   }
+  }
+ }
+ #endif
+ return result;
+}
 float4 drawMap(float2 px,uint total,uint special){
  if(total>1024u||special>32u)return 0;
  float2 canvas=px+float2(448,256);
@@ -306,6 +332,8 @@ float4 drawMap(float2 px,uint total,uint special){
   if(!special)return 0;
   if(!gridBit(888u+(covered>>5u),covered&31u))return 0;
  }
+ // M402 stores a six-bit Hell mask at bit 24, M403 a seven-bit tag at 23.
+ bool tagged=gridBit(111u,0u);
  float4 label=0;
  [branch]if(special){
   uint2 ij=cell>>6;
@@ -325,7 +353,9 @@ float4 drawMap(float2 px,uint total,uint special){
    flags|=span<<16;
    bool activeGold=(flags&16383u)!=0u;
    if(onMark && (type>=4u?SHOW_BOSS:(activeGold?SHOW_CROWN:SHOW_DOT))){
-    float4 c=body(ART_LOCAL(d),type,(info>>17)&63u,activeGold);if(c.w)return c;
+    uint baseMask=0u;
+    [branch]if(type<4u)baseMask=tagged?baseImmunity(info):hellImmunity(info);
+    float4 c=body(ART_LOCAL(d),type,baseMask,activeGold);if(c.w)return c;
    }
    [branch]if(activeGold&&onLine&&SHOW_LINE){
     float4 ink=lettering(d,xy.x,info,flags);if(ink.w>0)return ink;
@@ -346,7 +376,7 @@ float4 drawMap(float2 px,uint total,uint special){
   }
  }
  if(label.w>0.)return label;
- float best=dotSearch2;float2 delta=0;uint mask=0;
+ float best=dotSearch2;float2 delta=0;uint selected=0;
  #if COW_CACHE
  // Check N once, after live markers have had priority. Keep separate
  // coverage so an invalid old batch cannot obscure an overlapping new one.
@@ -386,14 +416,17 @@ float4 drawMap(float2 px,uint total,uint special){
      #endif
      continue;
     }
-    if(SHOW_DOT)considerDot(d,(e>>24)&63u,best,delta,mask);
+    if(SHOW_DOT)considerDot(d,(e>>23)&127u,tagged,best,delta,selected);
    }
   }
  }
  #ifdef SCALED_CONTENT
  delta/=CONTENT_SCALE;
  #endif
- if(best<dotSearch2)return circle(delta,mask);
+ [branch]if(best<dotSearch2){
+  uint mask=tagged?baseImmunity(actorInfo(selected)):selected>>1;
+  return circle(delta,mask);
+ }
  #if COW_CACHE
  [branch]if(batches){
   uint stamp=0u,run=confirmedCowRun(stamp);

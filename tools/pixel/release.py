@@ -34,6 +34,16 @@ VS_SHA = "a80b36ccf51c5ca6ba0bcc9c3aafe8d8e1fe70fdcdd715f990c0ee74a772af4d"
 COMPUTE = ("cs_light_bin_c.bin", "cs_light_grid_c.bin")
 SHARED = ("vs_ui_v.bin", "ps_global_attenuation_p.bin")
 UI_NAME = "ps_ui_p.bin"
+STOCK_UNITS = {
+    "units.sprite": "ffd3c7fca44c8324ff7f6988fb015954a60cd1ad2b1bd81f69d2a3aed64866ad",
+    "units.lowend.sprite": "8c81a16e24aab05799c3a037953e3162c545b86f57d291493c8f8aedf826726c",
+}
+
+
+def stock_units():
+    """Use the original 95039 icons for Map, including when merging over another Mod."""
+    return {"data/hd/global/ui/automap/" + name: checked(ASSETS / "automap" / name, digest)
+            for name, digest in STOCK_UNITS.items()}
 
 
 def common_files():
@@ -138,10 +148,12 @@ def files_for(work, lang, mode):
     data.update({SHADERS + n: (work / n).read_bytes() for n in SHARED})
     data.update({SHADERS + n: (work / lang / "compute" / n).read_bytes() for n in COMPUTE})
     data[SHADERS + UI_NAME] = (work / lang / mode / UI_NAME).read_bytes()
-    if len(data) != (153 if mode == "Map" else 158):
-        raise ValueError(f"Unexpected file count in {lang}/{mode}")
     if any("/automap/" in key.lower() or "compose" in key.lower() for key in data):
         raise ValueError("Unexpected automap or compose override")
+    if mode == "Map":
+        data.update(stock_units())
+    if len(data) != (155 if mode == "Map" else 158):
+        raise ValueError(f"Unexpected file count in {lang}/{mode}")
     if data["data/global/dataversionbuild.txt"] != b"95039":
         raise ValueError("Unexpected game build")
     return data

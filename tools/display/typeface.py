@@ -24,6 +24,10 @@ BUILTINS = {
     "kai": ("simkai.ttf", "楷体"),
     "fang": ("simfang.ttf", "仿宋"),
 }
+LATIN_FONTS = {
+    "arial": ("arial.ttf", "Arial"),
+    "segoe-ui": ("segoeui.ttf", "Segoe UI"),
+}
 SIZES = {"edge": (13, 21), "head": (16, 21), "feet": (16, 21)}
 LABEL_COUNT = 173
 # SM5 allows 4,096 uint4s. Edge uses 173 * 18 rows. At 228 glyphs the
@@ -41,7 +45,7 @@ def adaptive_text(names, style):
 
 
 def _catalog():
-    result = {key: (SYSTEM / file, name) for key, (file, name) in BUILTINS.items()
+    result = {key: (SYSTEM / file, name) for key, (file, name) in (BUILTINS | LATIN_FONTS).items()
               if (SYSTEM / file).is_file()}
     if (SYSTEM / KOREAN_FILE).is_file():
         result[KOREAN_FONT] = (SYSTEM / KOREAN_FILE, KOREAN_NAME)
@@ -54,6 +58,19 @@ def _catalog():
                 key = hashlib.sha256(file.name.encode("utf-8")).hexdigest()[:16]
                 result["local-" + key] = (file, file.name)
     return result
+
+
+def caption_font(lang, face, catalog=None):
+    """Resolve Automatic without changing the saved profile or an explicit font."""
+    if face != "auto":
+        return face
+    if lang == "koKR":
+        return KOREAN_FONT
+    if lang == "enUS":
+        # Prefer the original face so existing custom layouts keep their metrics.
+        available = _catalog() if catalog is None else catalog
+        return next((key for key in ("yahei", *LATIN_FONTS) if key in available), "yahei")
+    return "yahei"
 
 
 def fonts():

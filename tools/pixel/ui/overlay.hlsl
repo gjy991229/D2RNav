@@ -9,6 +9,9 @@ float4 main(float4 position:SV_Position,float4 plane:TEXCOORD0,
     #endif
     bool low=w==288&&h==18;
     bool units=low||(w==560&&h==36);
+    bool roundedEdge=false;
+    bool corner=box.w<0.;
+    box.w=abs(box.w);
     [branch]if(!units || (frame.w<0. && (frame.w>=-.99998 || box.z>=0.))){
         uv=nativeUV(plane.zwxy,box,frame);
         box=0.;units=false;
@@ -16,8 +19,18 @@ float4 main(float4 position:SV_Position,float4 plane:TEXCOORD0,
         float2 slope=float2(ddx(plane.x),ddy(plane.y));
         float2 image=round(rcp(max(slope,.00001)));
         float2 edge=float2(low?34.:68.,frame.z*h);
+        roundedEdge=box.z< -2.5;
+        bool fromRight=(roundedEdge?box.z+2.:box.z)< -1.5;
         float width=box.w*(image.y/image.x)*edge.x/edge.y;
-        box.x+=width*(box.z< -1.5?-.5:.5);
+        [branch]if(roundedEdge){
+            // frame.x interpolates original screen X, box.x is the flat
+            // edge. t is signed distance from that edge in sprite widths.
+            float t=uv.x*w/edge.x-(fromRight?1.:0.);
+            float measured=(frame.x-box.x)/t;
+            // Quantize interpolation noise before rounding the map origin.
+            width=round(measured*image.x*64.)/(image.x*64.);
+        }
+        box.x+=width*(fromRight?-.5:.5);
         box.z=width;
         frame=float4(0,0,edge/float2(w,h));
     }
@@ -40,10 +53,19 @@ float4 main(float4 position:SV_Position,float4 plane:TEXCOORD0,
             float2 size=float2(screen.x/scale,1080.);
             float2 observed=round(box.xy*screen);
             float2 pitch=screen*box.zw/((frame.zw-frame.xy)*float2(w,h)*(low?.9375:.46875)*scale);
-            bool mini=pitch.y<.75;
+            float2 sprite=screen*box.zw;
+            if(roundedEdge)pitch.y=pitch.x;
+            // The geometry supplies the layout even for fixed-size icons.
+            // Keep the pitch test for a small map dragged off its anchor.
+            bool mini=corner || pitch.y<.75;
             bool right=mini&&box.x>.5;
             float tileScale=mini?.5:1.;
             float fitted=abs(pitch.x-pitch.y)<.075*tileScale?dot(pitch,float2(.67,.33)):pitch.y;
+            // The 15/18 crop can keep the full quad height. Only its
+            // horizontal pitch reliably identifies the native tile step.
+            bool lowCrop=!mini && low && abs(frame.w-15./18.)<.00002 &&
+                         abs(observed.y-533.*scale)<4.*scale+.5;
+            if(lowCrop)fitted=pitch.x;
             bool hdPitch=abs(fitted-tileScale/.9375)<abs(fitted-tileScale);
             float standard=tileScale/(hdPitch?.9375:1.);
             float2 halfIcon=(frame.zw-frame.xy)*float2(w,h)*.5;
@@ -59,7 +81,22 @@ float4 main(float4 position:SV_Position,float4 plane:TEXCOORD0,
                     return float4(1.,.12,.05,1.);
             }
             pitch=lerp(pitch,standard,abs(pitch-standard)*halfIcon*unit*scale<.72);
-        float2 original=max(pitch*scale,.001);
+        float2 original=max((lowCrop?pitch.xx:pitch)*scale,.001);
+        // An independently scaled HD icon spans 34 x 18 pixels per
+        // 16 x 8 map tile. Recover the tile step before dividing out
+        // the icon size (25.5 px can rasterize as 25 or 26). Cropping
+        // V may or may not shrink the quad. Keep one pitch for X and Y.
+        if(!mini && (frame.w>.94 || lowCrop) && abs(sprite.x-31.875*standard*scale)>.75){
+            float measured=sprite.x/34.;
+            float stepped=round(measured*16.)/16.;
+            // Full quads can report a fractional width with interpolation
+            // noise. Stabilize exact steps without rounding arbitrary zoom.
+            float error=abs(sprite.x-34.*stepped);
+            bool snapped=error<.01 || (error<=1.001 && abs(sprite.x-round(sprite.x))<.01);
+            float actual=snapped?stepped:measured;
+            float full=18.*actual;
+            if(min(abs(sprite.y-full),abs(sprite.y-full*frame.w))<=1.001)original=actual;
+        }
         float2 px=(position.xy-observed)/original;
         float2 nominal=size*(mini?float2(right?5./6.:1./6.,1./6.):.5);
         bool hdOrigin=hdPitch||(!mini&&abs(observed.y-round((nominal.y-7.)*scale))<=max(2.,scale*3.));

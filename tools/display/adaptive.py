@@ -110,9 +110,15 @@ def _measure(names, style, mode):
         raise ValueError("无法读取所选字体，请确认它是有效的可缩放字体") from exc
 
 
+def _display_width(width, style):
+    raster = style["fontSize"]
+    size = style.get("displaySize", raster)
+    return min((width * size + raster - 1) // raster, MAX_WIDTH)
+
+
 def widths(names, style):
     """Visible design widths before the caller adds paper or layout padding."""
-    return [min(w, MAX_WIDTH) for w, _ in _measure(names, style, style["mode"])[3]]
+    return [_display_width(w, style) for w, _ in _measure(names, style, style["mode"])[3]]
 
 
 def double_pixels(names, style, mode):
@@ -164,7 +170,7 @@ def atlas(names, style, mode, *, active=None):
     # Leave space for the 44 colour vectors, 8 visibility words and guard.
     if sum(max(1, (len(a)+3)//4) for a in (meta, starts, bits)) > 4096 - 160:
         raise ValueError("字库和文字索引超出着色器容量")
-    widest = min(MAX_WIDTH, max(w for w, _ in lines))
+    widest = _display_width(max(w for w, _ in lines), style)
     return ("#define ADAPTIVE_TEXT 1\n"
             f"#define ADAPTIVE_MAX_WIDTH {widest}.0\n"
             f"#define ADAPTIVE_LIMIT {MAX_WIDTH}.0\n"

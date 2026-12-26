@@ -59,7 +59,7 @@ bool atExit(uint from,uint to,uint flags,int2 local){
 // Validate a real exit on the newly resolved map, even after a pending frame
 // discarded the old public slots. A boss, chest or approximate gate won't do.
 bool atResolvedExit(uint to){
- uint2 order=uint2(routeIds[area],tailIds(area));
+ uint2 order=uint2(routeIds(area),tailIds(area));
  LOOP for(uint i=0;i<WF_CAPACITY;i++){
   uint id=(order[i>>2]>>(8*(i&3)))&255;
   if(!id||id>136||(to&&id!=to)||(approximate&(1u<<i)))continue;

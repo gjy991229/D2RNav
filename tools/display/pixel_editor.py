@@ -29,14 +29,19 @@ def inputs(nw, s, z):
     """Keep the reference rasters for unedited fonts, independent of Pillow versions."""
     prefix = "pixel/" + s["language"] + "/"
     layout = json.loads(z.read(prefix + "layout.json"))
+    # A Map can show arrows or plates without ink. Keep the selected run
+    # widths for placement but do not allocate an unused caption bank.
+    text = s["mode"] != "Map" or (s["navigation"] and s["labels"] and s["labelAlpha"])
+    font, table = b"", 0
     if not s["navigation"] or not s["labels"] or (
         s["font"] == "auto" and s["fontSize"] == 21 and not s["renames"] and not s["navLocale"]
     ):
         labels = z.read(prefix + "labels.hlsli").decode()
         widths = z.read(prefix + "widths.hlsli").decode()
-        font = z.read(prefix + "labels.bin")
-        table = layout["tableBytes"]
-        hd = z.read(prefix + "double.bin")
+        if text:
+            font = z.read(prefix + "labels.bin")
+            table = layout["tableBytes"]
+        hd = z.read(prefix + "double.bin") if s["mode"] != "Map" else b""
     else:
         atlas, widths, hd = nw.font_data(s)
         labels = atlas.split("static const uint4 glyphStarts")[0]
@@ -44,9 +49,10 @@ def inputs(nw, s, z):
         def packed(key):
             values = atlas.split("uint4 " + key + "[")[1].split("={")[1].split("};")[0]
             return grid_link.pack([int(x) for x in re.findall(r"(\d+)u", values)])
-        starts = packed("glyphStarts")
-        table = len(starts)
-        font = starts + packed("glyphPixels")
+        if text:
+            starts = packed("glyphStarts")
+            table = len(starts)
+            font = starts + packed("glyphPixels")
     cells = monster_labels.widths(s)
     markers = marker_data(nw, s, z, layout)
     return labels, widths, font, table, hd, markers, cells, layout
@@ -80,9 +86,11 @@ def diagnostics(t, s, color):
 
 
 def specialize(nw, t, s):
-    if s["monsters"] and s["lineScale"] != 100:
-        t = advanced.patch(t, "overrideHue,mapPixelsPerUnit.y)",
-                           f"overrideHue,mapPixelsPerUnit.y*{s['lineScale']/100:.4f})")
+    if s["monsters"]:
+        for key, hue in (("lineScale", "overrideHue"), ("titleScale", "-1.")):
+            if s[key] != 100:
+                t = advanced.patch(t, f"{hue},mapPixelsPerUnit.y)",
+                                   f"{hue},mapPixelsPerUnit.y*{advanced.text_ratio(s, key)})")
     # Restore the editor substitution points in the already specialized
     # reference source. Keep the new vertex ABI, packet reader and UV tail.
     panel = s["mode"] in ("Head","Feet")
@@ -132,11 +140,13 @@ def specialize(nw, t, s):
     t = nw.navigation(t, opts, pixel=True)
     if not s["monsters"]:
         # Map still reads its caption bank even without marker artwork.
-        if s["mode"] == "Map":
+        if s["mode"] == "Map" and s["navigation"] and s["labels"] and s["labelAlpha"]:
             bank = re.search(r"cbuffer Artwork:[^\n]+",t).group()
             t = bank + "\n" + t
+        # Strip only the monster range guard, retaining the no-expansion
+        # indicator that follows it when diagnostics are enabled.
         a = t.index("    [branch]if(box.z>0 &&")
-        b = t.index("    [branch]if(box.z>0.)",a)
+        b = t.index("\n    }",a) + len("\n    }")
         t = t[:a]+t[b:]
         a = t.index("        [branch]if(!localMap)")
         b = t.index("            #if MAP_MODE",a)

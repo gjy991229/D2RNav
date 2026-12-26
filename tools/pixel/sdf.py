@@ -55,7 +55,11 @@ def tiles(language, text, size, count=1, half=False):
     missing = font.getmask("\U0010ffff", mode="L")
     for char in set(text):
         typeface._mask(font, char, (missing.size, bytes(missing)))
-    a, b, r, d = font.getbbox(text, stroke_width=8)
+    # The original face includes 1 design pixel of extra bearing before
+    # fitting. Give the two larger title sizes that room progressively.
+    # The separate 1px blank margin used by the distance field stays intact.
+    bearing = max(0, min(8, (SIDE - size) * 4))
+    a, b, r, d = font.getbbox(text, stroke_width=bearing)
     ink = Image.new("L", (r-a, d-b))
     ImageDraw.Draw(ink).text((-a, -b), text, font=font, fill=255)
     side = SIDE*8

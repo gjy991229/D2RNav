@@ -1,5 +1,9 @@
 // Positions, actor tags and quality must be observed now.
 // In particular, a random RGB specular unit and an encoded tag 0 remain distinct.
+#ifndef M_PACKET_VERSION
+// The original Full renderer still stores a static mask in each live dot.
+#define M_PACKET_VERSION 0x4d570402u
+#endif
 #ifdef MONSTER_GRID
 static const uint sourceFlag=16u;
 #else
@@ -67,7 +71,7 @@ void restoreAffixes(uint lane,uint n,float2 player){
   float now=asfloat(env[2].w),then=asfloat(time);
   uint prevFlags=priorWord(80u);
   if(gap==1u&&then>0.f&&now>=then&&now<131072.f&&now-then<.125f&&
-     priorWord(3u)==session()&&priorWord(111u)==0x4d570402u&&priorWord(104u)==viewSize()&&
+     priorWord(3u)==session()&&priorWord(111u)==M_PACKET_VERSION&&priorWord(104u)==viewSize()&&
      (prevFlags&~15u)==(sourceFlag?0x50334df0u:0x50334d60u)&&
      priorWord(81u)<=2048u&&priorWord(109u)<=1024u){
    uint ms=uint(round(now*1000.f))-uint(round(then*1000.f));
@@ -152,7 +156,7 @@ void qualifyPair(uint j,uint k,float2 xy,float2 player){
  uint count=lastHeader&31u;
  [branch]if((lastHeader&~31u)==0x50355000u&&count>0u&&count<=16u&&
      priorWord(0u)<=368u&&priorWord(2u)==0x505216u&&priorWord(3u)==session()&&
-     priorWord(87u)==env[49].z-1u&&priorWord(111u)==0x4d570402u&&priorWord(104u)==viewSize()){
+     priorWord(87u)==env[49].z-1u&&priorWord(111u)==M_PACKET_VERSION&&priorWord(104u)==viewSize()){
    float then=asfloat(priorWord(6u)),now=asfloat(env[2].w);
    uint dt=uint(round(now*1000.f))-uint(round(then*1000.f));
    float2 hero=asfloat(uint2(priorWord(4u),priorWord(5u)));

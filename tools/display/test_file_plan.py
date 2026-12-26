@@ -17,7 +17,8 @@ class FilePlan(unittest.TestCase):
                 package = nw.package_settings(lang, mode)
                 editor = dict(mode=mode, language=lang, namedBosses=False, contentScale=80)
                 self.assertEqual(nw.effective(nw.settings(editor))["hidden"], package["hidden"])
-                self.assertEqual(nw.planned_files(editor), reference - (nw.HUD_FILES if mode == "Map" else set()))
+                expected = (reference - nw.HUD_FILES) | nw.UNITS if mode == "Map" else reference
+                self.assertEqual(nw.planned_files(editor), expected)
 
     def test_navigation_only(self):
         with ZipFile(nw.ASSETS / "render.zip") as archive:
@@ -27,18 +28,32 @@ class FilePlan(unittest.TestCase):
                 files = nw.planned_files(dict(mode=mode, monsters=False, diagnostics=status))
                 expected = core.copy()
                 expected.add(nw.VS)
-                if mode != "Map":
-                    expected.update(nw.HUD_FILES)
+                expected.update(nw.UNITS if mode == "Map" else nw.HUD_FILES)
                 self.assertEqual(files, expected)
 
+    def test_map_uses_stock_icons(self):
+        from tools.pixel.release import stock_units
+
+        with ZipFile(nw.ASSETS / "render.zip") as archive:
+            icons = stock_units()
+            self.assertEqual(icons.keys(), nw.UNITS)
+            for cache in (True, False):
+                s = nw.effective(nw.settings(dict(mode="Map", cowCache=cache)))
+                sources, _ = nw.file_plan(s, archive)
+                for key, raw in icons.items():
+                    self.assertEqual(archive.read(sources[key]), raw)
+            archive.NameToInfo.pop("map/data/hd/global/ui/automap/units.lowend.sprite")
+            with self.assertRaisesRegex(ValueError, "缺少渲染资源"):
+                nw.file_plan(s, archive)
+
     def test_scene_consumers(self):
-        bare = dict(navigation=False, diagnostics=False, cowCache=False)
+        bare = dict(navigation=False, diagnostics=False, cowCache=False, classColors=False)
         files = nw.planned_files(bare)
         self.assertTrue(nw.HUD_FILES.isdisjoint(files))
         self.assertTrue(nw.UNITS.isdisjoint(files))
         self.assertIn(nw.VS,files)
         self.assertFalse(any("waypoint_portals" in k or "/env/" in k or "/tiles/" in k for k in files))
-        for option in ("diagnostics", "cowCache"):
+        for option in ("diagnostics", "cowCache", "classColors"):
             self.assertEqual(nw.planned_files(bare | {option: True}), nw.planned_files({}) - nw.HUD_FILES)
 
     def test_signal_dependencies(self):
@@ -86,10 +101,12 @@ class FilePlan(unittest.TestCase):
                             nw.file_plan(s, z)
                         continue
                     expected = fixed.copy()
-                    if nav or diag or (mobs and dots and cache):
+                    if nav or diag or (mobs and dots):
                         expected.update(scene)
                     if nav and mode!="Map":
                         expected.update(hud)
+                    if mode == "Map":
+                        expected.update(nw.UNITS)
                     if mobs:
                         expected.update(position)
                         if full:

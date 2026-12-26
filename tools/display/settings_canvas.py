@@ -2,8 +2,10 @@
 
 import tkinter as tk
 from dataclasses import dataclass
-from typing import Callable, Optional
 from tkinter import colorchooser, ttk
+from typing import Callable, Optional
+
+from tools.display.editor_i18n import tr
 
 BG, CARD, TILE, LINE = "#101317", "#191d22", "#252b32", "#343a42"
 FG, MUTE, GOLD = "#ebe8de", "#9da7b3", "#e7bd79"
@@ -27,6 +29,7 @@ class SettingsCanvas(tk.Canvas):
         self.controls = {}
         self.combos = {}
         self.focus_key = self.drag = None
+        self.entry = self.pending_edit = self.input_item = None
         self.width = 372
         self.bind("<Configure>", self._resize)
         self.bind("<Button-1>", self._press)
@@ -35,9 +38,11 @@ class SettingsCanvas(tk.Canvas):
         self.bind("<B1-Motion>", self._motion)
         self.bind("<ButtonRelease-1>", self._release)
         self.bind("<Motion>", self._cursor)
+        self.bind("<Leave>", lambda _: self._show_help(None))
+        self.bind("<KeyPress>", self._start_typing)
         self.bind("<FocusOut>", lambda _: self.delete("focus-ring"))
         self.bind("<FocusIn>", lambda _: self._focus_ring())
-        for key in ("Tab", "Shift-Tab", "space", "Return", "Left", "Right", "Home", "End"):
+        for key in ("Tab", "Shift-Tab", "space", "Return", "F2", "Left", "Right", "Home", "End"):
             self.bind("<" + key + ">", self._keyboard)
 
     def _resize(self, event):
@@ -46,12 +51,16 @@ class SettingsCanvas(tk.Canvas):
             self.editor.build()
 
     def begin(self):
+        self._cancel_input()
+        self._show_help(None)
         self.drag = None
         self.delete("all")
         self.controls.clear()
         self.y = 5
         self.left, self.right = 16, self.width - 16
         self.sliders = {}
+        self.sections = {}
+        self.advanced_sections = set()
 
     def finish(self):
         self.configure(scrollregion=(0, 0, self.width, self.y + 8))
@@ -66,11 +75,37 @@ class SettingsCanvas(tk.Canvas):
 
     def _cursor(self, event):
         item = self._hit(event)
-        cursor = "hand2" if item and not item.track else ""
+        self._show_help(item)
+        cursor = ("hand2" if not item.track else "xterm" if event.x > item.track[1]+7
+                  else "sb_h_double_arrow") if item else ""
         if cursor != self["cursor"]:
             self.configure(cursor=cursor)
 
+    def _show_help(self, item):
+        key = item.key if item and item.track else None
+        if key == getattr(self, "help_key", None):
+            return
+        self.help_key = key
+        if key:
+            lo, hi = self.nw.RANGES[key]
+            message = tr("范围 {lo}–{hi} · 默认 {value} · 双击数值还原",
+                         lo=lo, hi=hi, value=self._default(key))
+        else:
+            message = tr("点击数值输入，回车确认。右键还原单项。")
+        self.editor.help.configure(text=message)
+
+    def _start_typing(self, event):
+        item = self.controls.get(self.focus_key)
+        if item and item.track and event.char and event.char in "-0123456789":
+            self.edit_value(item)
+            self.entry.delete(0, "end")
+            self.entry.insert(0, event.char)
+            return "break"
+
     def _press(self, event):
+        if not self.commit_input():
+            return
+        self._cancel_input()
         item = self._hit(event)
         if not item:
             return
@@ -81,20 +116,104 @@ class SettingsCanvas(tk.Canvas):
             if event.x <= item.track[1] + 7:
                 self.drag = item
                 self._motion(event)
+            else:
+                # Let the existing double-click reset take precedence.
+                self.pending_edit = self.after(320, lambda: self.edit_value(item))
         else:
             item.activate()
 
     def _double(self, event):
+        self._cancel_input()
         item = self._hit(event)
         if item and item.track and event.x > item.track[1] + 7:
-            item.reset()
+            self._restore(item)
         else:
             self._press(event)
 
     def _reset(self, event):
+        self._cancel_input()
         item = self._hit(event)
         if item and item.reset:
-            item.reset()
+            self._restore(item)
+
+    def _restore(self, item):
+        self.editor.last = None
+        item.reset()
+        self.editor.last = None
+
+    def _cancel_input(self):
+        if self.pending_edit is not None:
+            self.after_cancel(self.pending_edit)
+            self.pending_edit = None
+        if self.entry is not None:
+            entry, self.entry = self.entry, None
+            self.input_item = None
+            self.delete("number-input")
+            entry.destroy()
+
+    def edit_value(self, item):
+        self._cancel_input()
+        self.input_item = item
+        lo, hi = self.nw.RANGES[item.key]
+        _, top, right, bottom = item.box
+        self.entry = field = tk.Entry(self, font=(FONT, -13), justify="center",
+                                      fg=FG, bg=BG, insertbackground=FG, bd=0,
+                                      highlightthickness=1, highlightcolor=GOLD)
+        field.insert(0, str(self.editor.s[item.key]))
+        field.select_range(0, "end")
+        y = (top + bottom) / 2
+        self.create_rectangle(item.track[0]-7, top, right, bottom, fill=CARD,
+                              outline="", tags="number-input")
+        self._text(right-76, y, f"{lo} – {hi}", MUTE, 12, anchor="e", tags="number-input")
+        self.create_window(right, y, window=field, width=66, height=24,
+                           anchor="e", tags="number-input")
+
+        field.bind("<Return>", self._confirm)
+        field.bind("<KP_Enter>", self._confirm)
+        field.bind("<Escape>", self._escape)
+        field.bind("<Button-3>", lambda _: self._reset_input(item))
+        field.bind("<FocusOut>", self._leave_input)
+        field.focus_set()
+
+    def commit_input(self):
+        if self.entry is None:
+            return True
+        item = self.input_item
+        lo, hi = self.nw.RANGES[item.key]
+        try:
+            value = int(self.entry.get())
+            if not lo <= value <= hi:
+                raise ValueError
+        except ValueError:
+            self.entry.configure(highlightcolor="#ff998b")
+            self.entry.select_range(0, "end")
+            self.bell()
+            return False
+        self._cancel_input()
+        self.editor.last = None
+        item.activate(value)
+        self.editor.last = None
+        return True
+
+    def _leave_input(self, event):
+        if event.widget is self.entry and not self.commit_input():
+            self._cancel_input()
+
+    def _escape(self, _):
+        self._cancel_input()
+        self.focus_set()
+        return "break"
+
+    def _confirm(self, _):
+        if self.commit_input():
+            self.focus_set()
+        return "break"
+
+    def _reset_input(self, item):
+        self._cancel_input()
+        self._restore(item)
+        self.focus_set()
+        return "break"
 
     def _motion(self, event):
         item = self.drag
@@ -130,6 +249,9 @@ class SettingsCanvas(tk.Canvas):
             if t < self.canvasy(0) or b > self.canvasy(self.winfo_height()):
                 self.yview_moveto(max(0, t - 8) / (self.y + 8))
         elif item and item.track:
+            if event.keysym in ("Return", "F2"):
+                self.edit_value(item)
+                return "break"
             lo, hi = self.nw.RANGES[item.key]
             value = self.editor.s[item.key]
             value = {"Left": value - 1, "Right": value + 1, "Home": lo, "End": hi}.get(
@@ -145,7 +267,7 @@ class SettingsCanvas(tk.Canvas):
         return self.create_text(
             x,
             y,
-            text=text,
+            text=tr(text),
             fill=color,
             anchor=anchor,
             font=(FONT, -size, "bold" if bold else "normal"),
@@ -160,21 +282,22 @@ class SettingsCanvas(tk.Canvas):
             (y + b) / 2,
             text,
             tint or (GOLD if active else FG),
-            13,
+            11 if r-x < 100 and len(tr(text)) > 10 else 13,
             True,
             "w" if left else "center",
         )
         self.controls[key] = Control(key, box, command, reset)
 
     def group(self, title):
+        self.sections[title] = self.y
         y = self.y + 20
         txt = self._text(self.left, y, title, GOLD, 13, True)
         self.create_line(self.bbox(txt)[2] + 12, y, self.right, y, fill=LINE)
         self.y += 36
 
-    def hint(self, text):
+    def hint(self, text, **opts):
         txt = self._text(
-            self.left, self.y + 4, text, MUTE, 12, anchor="nw", width=self.right - self.left
+            self.left, self.y + 4, text, MUTE, 12, anchor="nw", width=self.right - self.left, **opts
         )
         self.y = self.bbox(txt)[3] + 6
 
@@ -183,6 +306,17 @@ class SettingsCanvas(tk.Canvas):
             key, (self.left, self.y, self.right, self.y + 32), text, command, left=anchor == "w"
         )
         self.y += 40
+
+    def disclosure(self, key, opened, toggle, restore):
+        self.sections[key] = self.y
+        self.advanced_sections.add(key)
+        end = self.right - 78 if opened else self.right
+        self._button(key, (self.left, self.y, end, self.y + 32),
+                     ("−   " if opened else "+   ") + tr(key), toggle, opened, left=True)
+        if opened:
+            self._button("restore." + key, (end+4, self.y, self.right, self.y+32),
+                         "还原", restore)
+        self.y += 38
 
     def presets(self):
         items = (("Prism", "全显"), ("Pulse", "词缀"), ("Crown", "王冠"), ("Off", "关闭"))
@@ -210,35 +344,44 @@ class SettingsCanvas(tk.Canvas):
             k,
             (self.left, self.y, self.right, self.y + 28),
             lambda: self.editor.set(k, not self.editor.s[k], True),
+            lambda: self.editor.set(k, self._default(k), True),
         )
         self.y += 28
 
+    def _default(self, key):
+        s = self.editor.s
+        return self.nw.editor_defaults(s["language"], s["mode"])[key]
+
     def slide(self, k, title, suffix=""):
-        y = self.y + 15
-        x0, x1 = self.right - 224, self.right - 66
-        self._text(self.left, y, title)
-        self.create_line(x0, y, x1, y, width=6, fill=LINE)
+        y = self.y + 17
+        x0, x1 = self.left + 158, self.right - 78
+        caption = self._text(self.left, y, title)
+        x0 = max(x0, self.bbox(caption)[2]+14)
+        self.create_line(x0, y, x1, y, width=4, fill=LINE)
+        filled = self.create_line(x0, y, x0, y, width=4, fill="#967748")
         knob = self.create_rectangle(0, 0, 0, 0, fill=GOLD, outline="")
-        text = self._text(self.right, y, "", GOLD, 12, anchor="e")
-        self.sliders[k] = (knob, text, y, x0, x1, suffix)
+        self.create_rectangle(x1+13, y-12, self.right, y+12, fill=TILE, outline="")
+        text = self._text(self.right-32, y, "", GOLD, 12, anchor="center")
+        self.sliders[k] = (knob, text, y, x0, x1, tr(suffix), filled)
         self.sync_slider(k)
         self.controls[k] = Control(
             k,
-            (x0 - 8, self.y, self.right, self.y + 30),
+            (x0 - 8, self.y, self.right, self.y + 34),
             lambda value: self.editor.set(k, value),
-            lambda: self.editor.set(k, self.nw.DEFAULT[k]),
+            lambda: self.editor.set(k, self._default(k)),
             (x0, x1),
         )
-        self.y += 30
+        self.y += 34
 
     def sync_slider(self, k):
         if k not in self.sliders:
             return
-        knob, text, y, x0, x1, suffix = self.sliders[k]
+        knob, text, y, x0, x1, suffix, filled = self.sliders[k]
         lo, hi = self.nw.RANGES[k]
         value = self.editor.s[k]
         x = round(x0 + (x1 - x0) * (value - lo) / (hi - lo))
-        self.coords(knob, x - 7, y - 4, x + 7, y + 4)
+        self.coords(filled, x0, y, x, y)
+        self.coords(knob, x - 5, y - 6, x + 5, y + 6)
         self.itemconfigure(text, text=str(value) + suffix)
 
     def color(self, k, title):
@@ -258,35 +401,43 @@ class SettingsCanvas(tk.Canvas):
             (self.right - 94, self.y, self.right, self.y + 32),
             value,
             choose,
-            reset=lambda: self.editor.set(k, self.nw.DEFAULT[k], True),
+            reset=lambda: self.editor.set(k, self._default(k), True),
         )
         self.controls[k].box = (self.right - 125, self.y, self.right, self.y + 32)
         self.y += 40
 
     def filter_bits(self, key):
         labels = self.nw.FILTERS[key]
-        width = (self.right - self.left) / len(labels)
+        mask = (1 << len(labels)) - 1
+        width = (self.right - self.left) / 3
+        for i, (text, value) in enumerate((("全选", mask), ("清空", 0), ("反选", mask ^ self.editor.s[key]))):
+            x = self.left + i * width
+            self._button(f"{key}.mask{i}", (x+1, self.y, x+width-1, self.y+24), text,
+                         lambda v=value: self.editor.set(key, v, True), tint=MUTE)
+        self.y += 28
         for i, text in enumerate(labels):
             bit = 1 << i
             name = f"{key}.{i}"
-            x = self.left + i * width
+            x = self.left + (i % 3) * width
+            y = self.y + (i // 3) * 32
             self._button(
                 "bit." + name,
-                (x + 1, self.y, x + width - 1, self.y + 26),
+                (x + 1, y, x + width - 31, y + 28),
                 text,
                 lambda m=bit: self.editor.set(key, self.editor.s[key] ^ m, True),
                 active=self.editor.s[key] & bit,
+                reset=lambda m=bit: self.editor.set(key, self.editor.s[key] | m, True),
             )
             value = self.editor.s["signalColors"].get(name)
             self._button(
                 name,
-                (x + 1, self.y + 32, x + width - 1, self.y + 58),
-                "━━" if value else "默认",
+                (x + width - 30, y, x + width - 1, y + 28),
+                "■" if value else "◇",
                 lambda n=name: self._signal(n),
                 reset=lambda n=name: self._signal(n, True),
                 tint=value or MUTE,
             )
-        self.y += 66
+        self.y += ((len(labels)+2)//3)*32 + 6
 
     def _signal(self, name, reset=False):
         colors = self.editor.s["signalColors"].copy()
@@ -303,7 +454,7 @@ class SettingsCanvas(tk.Canvas):
         self._text(self.left, self.y + 14, title)
         if key not in self.combos:
             cb = ttk.Combobox(
-                self, state="readonly", values=list(choices.values()), font=(FONT, -13)
+                self, state="readonly", values=[tr(v) for v in choices.values()], font=(FONT, -13)
             )
 
             def select(_):
@@ -315,9 +466,23 @@ class SettingsCanvas(tk.Canvas):
                     self.editor.set(key, value)
 
             cb.bind("<<ComboboxSelected>>", select)
+            cb.bind("<MouseWheel>", self.editor.wheel)
+
+            def reset(_):
+                if preview:
+                    setattr(self.editor, key, None)
+                    cb.current(0)
+                    self.editor.schedule()
+                else:
+                    self.editor.set(key, self._default(key), True)
+                return "break"
+            cb.bind("<Button-3>", reset)
             self.combos[key] = cb
         cb = self.combos[key]
         current = getattr(self.editor, key) if preview else self.editor.s[key]
-        cb.current(list(choices).index(current) if current in choices else 0)
+        if current in choices:
+            cb.current(list(choices).index(current))
+        else:
+            cb.set(tr("字体不可用"))
         self.create_window(self.right, self.y + 14, window=cb, anchor="e", width=151)
         self.y += 34

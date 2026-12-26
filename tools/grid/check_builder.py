@@ -13,6 +13,7 @@ from pathlib import Path
 
 from tools.display import navwatch as renderer
 from tools.bin_full import resources
+from tools.pixel.release import stock_units
 from .release import OUT, ROOT, package_settings
 
 EXE = ROOT / "developer/D2RNavBuilder.exe"
@@ -39,15 +40,20 @@ def check_files(folder, settings, reference):
     assert files == planned, files ^ planned
     players = [p for p in files if p.lower().startswith("data/hd/character/player/")]
     assert not players, players
-    assert renderer.UNITS.isdisjoint(files) and renderer.VS in files
-    assert files <= reference.keys(), files - reference.keys()
+    # The reference comes from Full, which does not include Map's stock icons.
+    icons = stock_units() if s["mode"] == "Map" else {}
+    assert files & renderer.UNITS == icons.keys() and renderer.VS in files
+    for key, raw in icons.items():
+        assert (folder / key).read_bytes() == raw, key
+    available = reference.keys() | icons.keys()
+    assert files <= available, files - available
     assert (folder / renderer.BUILD_FILE).read_bytes() == renderer.BUILD_BYTES
     assert (folder / "modinfo.json").read_bytes() == renderer.MODINFO_BYTES
     assert {renderer.BIN, renderer.GRID, renderer.GA, renderer.UI} <= files
     assert not any(k.startswith(("data/hd/env/preset/act1/crypt/crypt",
                                  "data/hd/env/preset/act3/travincal/meph")) and "warp" in k for k in files)
     if s["monsters"]:
-        expected = reference.keys()
+        expected = available
         if not s["names"] and not s["auras"]:
             expected = {p for p in expected if not p.startswith("data/hd/overlays/paladin/")}
         # An ordinary-only export must still be able to exclude promoted elites.
@@ -62,7 +68,11 @@ def check_files(folder, settings, reference):
             for key, value in minimal.items():
                 assert (folder / key).read_bytes() == value, key
             expected = {p for p in expected if p in minimal or not p.startswith(SIGNAL_INPUTS)}
-        if not (s["navigation"] or s["cowCache"] or s["diagnostics"]):
+        needs_difficulty = s["classColors"] and not s["markerTint"] and (
+            (s["dots"] and not s["dotTint"]) or
+            (s["crowns"] and s["eliteDots"] and not s["crownTint"])
+        )
+        if not (s["navigation"] or s["cowCache"] or s["diagnostics"] or needs_difficulty):
             expected = {p for p in expected if not p.startswith((
                 "data/global/tiles/", "data/hd/env/", "data/hd/objects/waypoint_portals/"
             ))}
@@ -71,13 +81,11 @@ def check_files(folder, settings, reference):
                         and not p.startswith("data/global/ui/layouts/")}
         assert files == expected, files ^ expected
     else:
-        expected = {k for k in reference if not k.startswith(SIGNAL_INPUTS)
+        expected = {k for k in available if not k.startswith(SIGNAL_INPUTS)
                     and k not in (resources.UNIT_SETTINGS, resources.BOUND_OVERLAY)}
         if not s["navigation"] or s["mode"] == "Map":
             expected = {p for p in expected if "navwatch_full" not in p
                         and not p.startswith("data/global/ui/layouts/")}
-        elif not s["diagnostics"]:
-            expected -= renderer.UNITS
         assert files == expected, files ^ expected
         assert not any((folder / key).exists() for key in (
             "data/hd/missiles", "data/global/excel",

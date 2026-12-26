@@ -90,6 +90,9 @@ def notices(dest):
 
 
 def resources(folder):
+    from tools.bin_full.ui import units
+    from tools.grid import render_inputs
+
     folder.mkdir(parents=True, exist_ok=True)
     icon(folder / "app.ico")
     notices(folder / "NOTICE.txt")
@@ -106,6 +109,9 @@ def resources(folder):
         "config/locales/zhCN.json",
         "config/locales/sgCN.json",
         "tools/display/translation_keys.json",
+        "tools/display/about/sponsors.json",
+        "tools/display/about/vx.jpg",
+        "tools/display/about/zfb.jpg",
         *(
             "tools/display/locales/" + locale + ".json"
             for locale in ("enUS", "koKR", "zhCN", "zhTW")
@@ -116,8 +122,10 @@ def resources(folder):
         if not path.is_file():
             raise FileNotFoundError(f"先运行 python -m tools.grid.bundle，缺少 {path}")
     with zipfile.ZipFile(source / "render.zip") as archive:
+        render_inputs.verify(archive)
         required = {
             "pixel/ui/settings.hlsli", "mod/data/hd/shaders/vs_ui_v.bin",
+            *("map/" + key for key in units.FILES),
             "bin_sizes", "bin_full.ll", "bin_only.ll", "grid_full.ll",
             "position/data/global/excel/monstats.txt", "position/data/global/excel/base/monstats.txt",
             "bin_navigation.bin", "grid_navigation.bin", "ga_navigation.bin",
@@ -150,6 +158,7 @@ def audit(binary, resources):
         "typeface",
         "tkinter",
         "PIL.ImageTk",
+        "PIL.JpegImagePlugin",
         "scripts.wayfinder.mod_metadata",
         "scripts.wayfinder.core.captions",
         "tools.bin_full.compute.portable",
@@ -159,6 +168,11 @@ def audit(binary, resources):
         "tools.display.monster_labels",
         "tools.display.advanced",
         "tools.display.settings_canvas",
+        "tools.display.editor_i18n",
+        "tools.display.editor_about",
+        "tools.display.editor_widgets",
+        "tools.display.editor_messages",
+        "tools.display.target_messages",
         "tools.display.pixel_editor",
         "tools.pixel.profiles",
         "tools.pixel.sdf",
@@ -209,12 +223,11 @@ def freeze(entry, files, work):
     ]
     for folder in (HERE, ROOT / "tools", ROOT):
         args += ["--paths", str(folder)]
-    # The only image codec used by the UI is PNG. Pillow's stock hook also
-    # loads the full set of document and network image plugins.
+    # The preview and the local About page only need PNG and JPEG.
     plugins = work / "hooks"
     plugins.mkdir(exist_ok=True)
     (plugins / "hook-PIL.Image.py").write_text(
-        'hiddenimports = ["PIL.PngImagePlugin"]\n', encoding="ascii"
+        'hiddenimports = ["PIL.PngImagePlugin", "PIL.JpegImagePlugin"]\n', encoding="ascii"
     )
     args += ["--additional-hooks-dir", str(plugins)]
     for component in (

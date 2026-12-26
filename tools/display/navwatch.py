@@ -23,12 +23,13 @@ from scripts.wayfinder.mod_metadata import BUILD_BYTES, BUILD_FILE, MODINFO_BYTE
 
 if __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from . import adaptive, d3dcompile, grid_link, typeface
+    from . import adaptive, d3dcompile, grid_link
+    from . import typeface as typeface
 else:
     import adaptive
     import d3dcompile
     import grid_link
-    import typeface
+    import typeface as typeface
 
 ASSETS = (
     Path(sys._MEIPASS) / "renderer"
@@ -129,14 +130,14 @@ RANGES = {
     "bottom": (0, 440),
     "offsetX": (-460, 460),
     "offsetY": (-340, 340),
-    "contentScale": (80, 100),
+    "contentScale": (50, 100),
     "panelScale": (45, 200),
     "rowGap": (0, 40),
     "colGap": (0, 80),
     "markerScale": (45, 145),
     "navAlpha": (5, 100),
     "plateAlpha": (0, 100),
-    "fontSize": (16, 21),
+    "fontSize": (12, 24),
     "dotSize": (50, 125),
     "crownSize": (50, 120),
     "bossSize": (50, 115),
@@ -145,7 +146,7 @@ RANGES = {
     "bossAlpha": (5, 100),
     "cowSize": (50, 150),
     "cowAlpha": (5, 100),
-    "monsterLabelSize": (14, 22),
+    "monsterLabelSize": (10, 24),
     "monsterAlpha": (5, 100),
     "monsterPlate": (0, 100),
     "mapScale": (50, 150),
@@ -170,6 +171,11 @@ def package_settings(lang, mode):
 def editor_defaults(lang="zhCN", mode="Full"):
     # Keep the group switch reversible without adding per-target overrides.
     return settings(package_settings(lang, mode) | dict(hidden=[], namedBosses=False))
+
+
+def editor_settings(values):
+    """An empty JSON object selects the standard preset. Keep legacy partial profiles intact."""
+    return editor_defaults() if values == {} else settings(values)
 
 
 def monster_profile(s, name):
@@ -328,12 +334,17 @@ def digest(folder):
     return h.hexdigest()
 
 
+def caption_raster_size(s):
+    # Retain the original tile budgets, including the shared Map constant
+    # bank. Only the sampling pitch and the space reserved for the run vary
+    # outside the native size range.
+    return max(16, min(21, s["fontSize"]))
+
+
 def font_data(s):
     names_ = label_table(s)
-    font = s["font"]
-    if font == "auto":
-        font = "malgun" if s["language"] == "koKR" else "yahei"
-    style = {"font": font, "fontSize": s["fontSize"]}
+    font = typeface.caption_font(s["navLocale"] or s["language"], s["font"])
+    style = {"font": font, "fontSize": caption_raster_size(s), "displaySize": s["fontSize"]}
     mode = "edge" if s["mode"] in ("Full", "Map") else "head"
     atlas = adaptive.atlas(names_, style, mode)
     widths = adaptive.edge_sizes(names_, style)
@@ -415,7 +426,28 @@ def sprite(archive, atlas, root, hd, monsters, map_font=False, compact=False, na
     )
 
 
+def caption_sampling(t, s):
+    size, raster = s["fontSize"], caption_raster_size(s)
+    if not (s["navigation"] and s["labels"]) or size == raster:
+        return t
+    # Keep the natural width in the run for glyph lookup. Use the same
+    # rounded-up width as adaptive._display_width for placement and clipping.
+    t = advanced.patch(t, "float(runInfo(id) >> 15)",
+                       f"float(((runInfo(id) >> 15)*{size}u+{raster-1}u)/{raster}u)")
+    # A 24-high tile plus its half-pixel filter must stay inside a 30-high
+    # row. Leave one more pixel on each side when sampling outline/shadow.
+    ratio = size / raster
+    y = min(ratio, 14 / 12.5) if s["outline"] or s["shadow"] else ratio
+    t = advanced.patch(t, "min(ADAPTIVE_LIMIT, w) * .5 + .5",
+                       "labelWidth(id) * .5 + .6")
+    t = advanced.patch(t, "float w = float(info >> 15);",
+                       f"float w = float(info >> 15);pos.y/={y:.8f};")
+    return advanced.patch(t, "max(w / ADAPTIVE_LIMIT, 1.)",
+                          f"max(w / ADAPTIVE_LIMIT, {raster}./{size}.)")
+
+
 def navigation(t, s, *, pixel=False):
+    t = caption_sampling(t, s)
     t = advanced.navigation(t, s, color)
     if not pixel and not s["navigation"]:
         # Keep the Map projection and the history hook. Only suppress pin drawing.
@@ -592,8 +624,9 @@ def monster(t, s):
     )
     t = t.replace("result=crown(d);", f"result=crown(d/{s['crownSize'] / 100:.4f});")
     if s["eliteDots"]:
+        base = "baseMask" if "uint baseMask=" in t else "(info>>17)&63u"
         t = t.replace("float4 c=body(ART_LOCAL(d),type,",
-                      "float4 c=(type<4u&&activeGold)?circle(ART_LOCAL(d),(info>>17)&63u):body(ART_LOCAL(d),type,")
+                      f"float4 c=(type<4u&&activeGold)?circle(ART_LOCAL(d),{base}):body(ART_LOCAL(d),type,")
     t = t.replace(
         "uint value=flags&4095u;",
         f"uint value=flags&{(s['affixMask'] if s['affixes'] else 0) | (s['immuneMask'] << 6 if s['immunities'] else 0)}u;",
@@ -762,12 +795,19 @@ def file_plan(s, archive):
     sources = {GA: "mod/" + GA if s["monsters"] else "ga_navigation.bin"}
     if pixel:
         sources[VS] = "mod/" + VS
-    scene = s["navigation"] or s["diagnostics"] or s["cowCache"]
+        if s["mode"] == "Map":
+            sources.update((name, "map/" + name) for name in UNITS)
+    elif s["monsters"] or s["diagnostics"] or (s["navigation"] and s["mode"] == "Map"):
+        sources.update((name, "mod/" + name) for name in UNITS)
+    # Pixel's live tint reads difficulty from N, even with map arrows disabled.
+    difficulty = pixel and s["monsters"] and s["classColors"] and (
+        (s["dots"] and not advanced.tinted(s, "dot")) or
+        (s["crowns"] and s["eliteDots"] and not advanced.tinted(s, "crown"))
+    )
+    scene = s["navigation"] or s["diagnostics"] or s["cowCache"] or difficulty
     for name in nav:
         if scene or not name.startswith(SCENE_PREFIXES):
             sources[name] = "mod/" + name
-    if not pixel and (s["monsters"] or s["diagnostics"] or (s["navigation"] and s["mode"] == "Map")):
-        sources.update((name, "mod/" + name) for name in UNITS)
     if s["monsters"]:
         minimal = positions_only(s)
         bank = "position/" if minimal else "mod/"
@@ -795,11 +835,11 @@ def file_plan(s, archive):
 
 def planned_files(values):
     with zipfile.ZipFile(ASSETS / "render.zip") as archive:
-        return file_plan(effective(settings(values)), archive)[1]
+        return file_plan(effective(editor_settings(values)), archive)[1]
 
 
 def export(values, destination, progress=lambda _: None):
-    s = effective(editor_defaults() if values == {} else settings(values))
+    s = editor_settings(values)
     base = Path(destination).resolve()
     base.mkdir(parents=True, exist_ok=True)
     target = base / "D2RNav"
@@ -809,6 +849,13 @@ def export(values, destination, progress=lambda _: None):
         zipfile.ZipFile(ASSETS / "render.zip") as archive,
         tempfile.TemporaryDirectory(dir=base) as tmp,
     ):
+        # Frozen builds were checked against their own sources before embedding.
+        if not getattr(sys, "frozen", False):
+            from tools.grid import render_inputs
+
+            render_inputs.verify(archive)
+            names.cache_clear()
+        s = effective(s)
         root = Path(tmp) / "D2RNav/D2RNav.mpq"
         progress("准备 D2RNav 资源")
         sources, expected = file_plan(s, archive)
@@ -816,7 +863,8 @@ def export(values, destination, progress=lambda _: None):
             path = root / name
             path.parent.mkdir(exist_ok=True, parents=True)
             with archive.open(source) as src, path.open("wb") as dst:
-                if name in UNITS and s["cowCache"]:
+                # Only legacy BIN stores cow history in an expanded atlas.
+                if name in UNITS and source.startswith("mod/") and s["cowCache"]:
                     units.write_wide(src.read(), dst)
                 else:
                     shutil.copyfileobj(src, dst, 1 << 20)

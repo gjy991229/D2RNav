@@ -7,14 +7,14 @@ import unicodedata
 
 
 ORIGINAL = {
-    "zhCN": ("冥河娃娃 电鬼 月王 安达莉尔 督瑞尔 墨菲斯托 迪亚波罗 巴尔 伊卒尔 血鸦 格瑞斯华尔德 "
+    "zhCN": ("冥河娃娃 电鬼 月王 安达莉尔 督瑞尔 墨菲斯托 迪亚波罗 巴尔 衣卒尔 血鸦 格瑞斯华尔德 "
              "罗达门特 召唤师 尼拉塞克 铁匠 海法斯托 母牛之王 巴尔分身 塔力克 马道克 科里克").split(),
     "enUS": ("Doll Soul Moon Andariel Duriel Mephisto Diablo Baal Izual Raven Griswold "
              "Radament Summoner Nihlathak Smith Hephasto CowKing Clone Talic Madawc Korlic").split(),
     "koKR": ("뼈우상 영혼 달군주 안다리엘 두리엘 메피스토 디아블로 바알 이주알 핏빛큰까마귀 그리스월드 "
              "라다먼트 소환사 니흘라탁 대장장이 헤파스토 젖소왕 바알분신 탈릭 마도크 콜릭").split(),
 }
-DEFAULTS = ORIGINAL | {"zhCN": list("冥鬼月安督墨波巴伊鸦格罗召尼铁海牛分塔马科")}
+DEFAULTS = ORIGINAL | {"zhCN": list("冥鬼月安督墨波巴衣鸦格罗召尼铁海牛分塔马科")}
 IDS = range(1, 22)
 KEYS = {str(i) for i in IDS}
 MAX_CELLS = 6
@@ -151,6 +151,37 @@ _DU = _packed([int(v, 16) for v in (
 )])
 
 
+# The legacy table uses 伊 for Izual. Match the other default glyph override.
+_YI = _packed([int(v, 16) for v in (
+    "000000000000000000000000"
+    "000000000012100000000000"
+    "00000000003b600000000000"
+    "00000000002ce40000000000"
+    "000000000003c70000000000"
+    "003777777777c97777777510"
+    "004eeeeeeeeeeeeeeeeee810"
+    "0014344443aec34444444200"
+    "0000000004ded20000000000"
+    "000000002ce6e70000394000"
+    "00000002ae61cc1005ce6100"
+    "0000002ae7107e617ed51000"
+    "000003bea2002dc8eb300000"
+    "00015dedb20016ee92000000"
+    "0149ec5bb20002bd50000000"
+    "018e931bb200003cd4000000"
+    "0036101bb2000014dc500000"
+    "0000001bb10377005cd82000"
+    "0000001bc7aceb0004beb610"
+    "0000005deeea63000027d500"
+    "0000002ab531000000013100"
+    "000000021000000000000000"
+    "000000000000000000000000"
+    "000000000000000000000000"
+)])
+
+_ZH_OVERRIDES = {"督": _DU, "衣": _YI}
+
+
 SYMBOLS = {
     "zhCN": list("诅多石物魔电火冰毒强免枪翅兽母|恶狂审专()-无"),
     "enUS": "Cu MS St Ph Mg Lt Fi Co Po S I Sp W B M | D Fa Cv Cn ( ) - –".split(),
@@ -231,7 +262,8 @@ def artwork(raw, s):
         text = name(s, i)
         if lang == "zhCN" and s["monsterLabelSize"] == 22 and text in (DEFAULTS[lang][i-1], ORIGINAL[lang][i-1]):
             start = src[(DESCRIPTORS + i) * 4 + 2] + ORIGINAL[lang][i-1].index(text)
-            return (_DU if char == "督" else bitmap(start + j) for j, char in enumerate(text))
+            return (_ZH_OVERRIDES[char] if char in _ZH_OVERRIDES else bitmap(start + j)
+                    for j, char in enumerate(text))
         return _bitmaps(text, width, face(s["monsterLabelSize"]))
 
     return assemble_artwork(s, src[:DESCRIPTORS * 4], symbol, title)

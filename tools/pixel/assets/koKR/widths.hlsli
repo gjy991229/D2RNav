@@ -39,9 +39,9 @@ uint4(3901u,3880u,0u,0u),
 uint4(0u,0u,3946u,3889u),
 uint4(3901u,3866u,3877u,3886u),
 uint4(3866u,3886u,3912u,3890u),
-uint4(3947u,3911u,3889u,0u),
+uint4(3947u,3911u,3889u,3876u),
 uint4(3901u,3890u,3886u,3897u),
-uint4(3886u,0u,0u,0u),
+uint4(3886u,3913u,0u,0u),
 uint4(0u,0u,0u,0u)};
 
 float reserveWidth(uint id){return float(captionSizes[id>>2][id&3]&255);}

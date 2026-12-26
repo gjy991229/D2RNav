@@ -8,7 +8,7 @@ bool cowStorageFits(float2 player){
  float2 d=player-cowBase;
  return all(d>=-4.f)&&all(d<804.f);
 }
-// Ordinary M entries retain their original local XY and 6 immunity bits.
+// Ordinary M entries retain their original local XY and a 7-bit actor tag.
 // Bit 30 marks a live, unambiguous bovine. Bit 31 instead denotes a static
 // record: a 3-bit observation batch, plus 28 bits for the position.
 // These eight spare M words are outside both live layouts and affix history.
@@ -130,7 +130,7 @@ void cowPrepare(uint lane,uint n,float2 player){
   // light-list flags can change without changing the navigation area.
   if(cowHeader(header)&&count<=1024u&&count==priorWord(0u)&&
      (priorWord(0u)>368u||count<=368u)&&priorWord(87u)==tick-1u&&
-     priorWord(111u)==0x4d570402u&&priorWord(3u)==session()&&
+     priorWord(111u)==M_PACKET_VERSION&&priorWord(3u)==session()&&
      priorWord(1u)<=32u&&cowStorageFits(oldHero)&&priorWord(85u)==
      cowSeal(tick-1u,priorWord(6u),asuint(oldHero),first,count,priorWord(84u)^depart)){
    // Only ordinary dots can become history. Title records are live-only.

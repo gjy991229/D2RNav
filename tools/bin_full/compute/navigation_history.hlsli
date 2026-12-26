@@ -106,8 +106,16 @@ void p3ReadN(uint lane,uint span,uint pitch,uint tick){
             }
             known=true;
         }
-        needSeed=known?0u:1u;
-        if(known&&priorOk!=N_CONTINUOUS)packet[8]=0;
+        // Never resume a candidate from a stale mirror or after restoring
+        // the lock. A gap by itself is not a reason to revalidate.
+        nav::replacement=known&&priorOk==N_CONTINUOUS?session.state>>WORK_SHIFT:0u;
+        if(!nav::replacement&&(session.state>>WORK_SHIFT)){
+            packet[5]=0;packet[6]=0;packet[8]=0;
+        }
+        // A healthy location and six equal tiles can both survive a game
+        // change. Periodic checks must verify all available room evidence.
+        bool due=!known||nav::replacement!=0u||tick-session.stamp>=nav::CHECK_INTERVAL;
+        needSeed=due?nav::CHECK_FULL:0u;
     }
     GroupMemoryBarrierWithGroupSync();
     if(lane<8u){

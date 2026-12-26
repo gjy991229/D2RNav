@@ -160,6 +160,13 @@ def generate(path):
         rules, primary, check, weights_qr = [], [], [], []
         start, count, g, num, length, tick, guard_tick = meta[7*f:7*f+7]
         check.extend(guards[g:g+num*length])
+        if f == 3:
+            # Live A1 trace 0x55a7cefa. Only the first boundary draw ran.
+            steps = (46,47,51,52,54,55,59,60,65,66,67,68)
+            assert length == len(steps)
+            check.extend((tag & ~(255 << 10)) | (step << 10)
+                         for tag, step in zip(check[:length], steps))
+            num += 1
         if f == 4:
             # Both Lut west captures match the existing 22 primary tiles.
             # The second room draws its 14 variants at these RNG steps.

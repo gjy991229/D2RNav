@@ -12,7 +12,6 @@ from tools.bin_full import build, resources
 from tools.bin_full.ui import build as ui
 from tools.display import grid_link as gl, monster_labels
 from tools.pixel import profiles
-from tools.pixel.verify import REFERENCE
 
 ROOT = build.ROOT
 PACKS = ROOT / "packages"
@@ -22,6 +21,20 @@ UI = resources.SHADERS + "ps_ui_p.bin"
 BIN = resources.SHADERS + "cs_light_bin_c.bin"
 GRID = resources.SHADERS + "cs_light_grid_c.bin"
 
+# Pins for the files committed in packages/. Promote these together with the
+# ZIPs and EXE report. Candidate builds have separate pins in pixel.verify.
+COMMITTED_MAP = {
+    "vs_ui_v.bin": "52c46f29d600246738d86ed073f056fbca1750657a83ad27a69361655c331612",
+    "ps_global_attenuation_p.bin": "2ac864b8d197d83955dced772bd32528385d55fedc9c53561da21ce034e24a67",
+    "cs_light_bin_c.bin": "950be5c7f3552099a688048619a889969ccb9aa7c3f3df42c0f665c2a277c8e1",
+    "cs_light_grid_c.bin": "c7953cc2072f7be19ae78ce50b8a6e58c1c4b2fb75d4ce0ad57d195540f03659",
+    "ps_ui_p.bin": "1530c1ca168623b0529d7dba7dd6f60b8e03d30a7f2b807d7268f5e22291e40c",
+}
+COMMITTED_ICONS = {
+    "data/hd/global/ui/automap/units.sprite": "ffd3c7fca44c8324ff7f6988fb015954a60cd1ad2b1bd81f69d2a3aed64866ad",
+    "data/hd/global/ui/automap/units.lowend.sprite": "8c81a16e24aab05799c3a037953e3162c545b86f57d291493c8f8aedf826726c",
+}
+
 
 class PackageTests(unittest.TestCase):
     @classmethod
@@ -29,7 +42,7 @@ class PackageTests(unittest.TestCase):
         cls.manifest = json.loads((PACKS / "manifest.json").read_bytes())
         cls.entries = cls.manifest["packages"]
         cls.reference = {k:v for k,v in resources.read_json("manifest.json").items() if "/automap/" not in k}
-        cls.reference.update({resources.SHADERS+name:digest for name,digest in REFERENCE.items()})
+        cls.reference.update({resources.SHADERS+name:digest for name,digest in COMMITTED_MAP.items()})
 
     def test_matrix(self):
         self.assertEqual(self.manifest["version"], VERSION)
@@ -53,7 +66,9 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(sha256(path.read_bytes()).hexdigest(), item["sha256"])
         expected = {k for k in self.reference if mode != "Map" or
                     not (k.startswith("data/global/ui/layouts/") or "navwatch_full" in k)}
-        self.assertEqual(len(expected), 153 if mode == "Map" else 158)
+        if mode == "Map":
+            expected.update(COMMITTED_ICONS)
+        self.assertEqual(len(expected), 155 if mode == "Map" else 158)
         self.assertFalse(any(k.lower().startswith("data/hd/character/player/") for k in expected))
         tree = sha256()
         with zipfile.ZipFile(path) as archive:
@@ -66,6 +81,8 @@ class PackageTests(unittest.TestCase):
                     self.assertEqual(json.loads(raw), {"name": "D2RNav", "savepath": "../"})
                 elif k == BUILD_FILE:
                     self.assertEqual(raw, BUILD_BYTES)
+                elif k in COMMITTED_ICONS:
+                    self.assertEqual(digest.hexdigest(), COMMITTED_ICONS[k], k)
                 elif k == UI:
                     self.check_ui(raw, lang, mode)
                     if lang=="zhCN" and mode=="Map":
@@ -105,7 +122,8 @@ class PackageTests(unittest.TestCase):
             self.assertNotIn((2,0,7,7),bindings)
             mask, = struct.unpack_from("<Q", raw, ui.variant_start(raw, index) + 52)
             self.assertTrue(all(mask & (1 << slot) for slot in slots))
-        # Check the source artwork whose converted output was verified by tree hash.
+        # The archive itself is pinned above. Check the current source artwork
+        # separately, including the updated Chinese glyph for Izual.
         _, art = profiles.source(lang,mode)
         if art:
             profile = dict(monster_labels.DEFAULT_PROFILE, language=lang)
@@ -118,7 +136,7 @@ class PackageTests(unittest.TestCase):
             self.assertEqual(starts, list(range(data * 32, num_rows * 32, ui.GLYPH_SIDE**2)))
             # Pixel uses SDF tiles, while the legacy Full renderer uses bitmaps.
             banks = {
-                "zhCN": "a00646982273ab142cc593c8763a2e1ecc359499ee20f8d66014130cb59530fc",
+                "zhCN": "4e5506562c1319e5a7691ffef254f3dd8e7f3734b473243747f8d6c510e8c571",
                 "enUS": "f6b3cba3913169b8b85a9b66ddc339aa008cdb91b9024a3ac8317eb08ba33a3e",
                 "koKR": "5ce713200e79011c94561e73d498c2644d542d083be08b9d9726803fe80ef708",
             }
@@ -166,16 +184,17 @@ class PackageTests(unittest.TestCase):
             self.assertEqual(checks[key]["files"], 155, key)
         self.assertEqual(checks["positions-head"]["files"], 158)
         self.assertEqual(checks["only-names"]["files"], 142)
-        self.assertEqual(checks["only-bosses-map"]["files"], 137)
-        self.assertEqual(checks["positions-map"]["files"], 153)
-        self.assertEqual(checks["only-elite"]["files"], 150)
+        self.assertEqual(checks["only-bosses-map"]["files"], 139)
+        self.assertEqual(checks["positions-map"]["files"], 155)
+        self.assertEqual(checks["only-elite"]["files"], 152)
+        self.assertEqual(checks["no-monsters-Map"]["files"], 133)
         for item in self.entries:
             row = checks[item["file"]]
             self.assertEqual(row["profile"]["hidden"], list(NAMED_BOSSES))
             self.assertEqual(row["profile"]["contentScale"], 80)
             self.assertEqual(row["profile"].get("mapScale", 100), 100)
             self.assertEqual(row["exe"], item["tree"])
-            self.assertEqual(row["files"], 153 if item["mode"] == "Map" else 158)
+            self.assertEqual(row["files"], 155 if item["mode"] == "Map" else 158)
         for key, row in checks.items():
             self.assertEqual(row["playerFiles"], 0, key)
             self.assertEqual(row["exe"], row["local"], key)

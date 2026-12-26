@@ -78,7 +78,7 @@ class KoreanTests(unittest.TestCase):
     @needs_font
     def test_default_names_and_overrides(self):
         table = styles.strict_json((styles.HERE / "locales/koKR.json").read_bytes())
-        self.assertEqual(len(table), 160)
+        self.assertEqual(len(table), 162)
         self.assertEqual(set(table), {str(i) for i, s in enumerate(styles.NAMES) if s})
         self.assertEqual([table[str(i)] for i in range(66, 73)],
                          [f"탈 라샤의 무덤 {n}" for n in range(1, 8)])

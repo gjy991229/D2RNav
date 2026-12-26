@@ -1,7 +1,5 @@
 #include "banks.hlsli"
 static uint boss,staff,roomType;
-static const uint aXY[137]={0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,327685000u,301470600u,285741560u,270012520u,243797880u,233312120u,327692500u,327687500u,425991500u,524295500u,327690000u,366683920u,432219920u,497755920u,563291920u,327695000u,425999000u,524303000u,622607000u,720911000u,819215000u,917519000u,327697500u,426001500u,524305500u,327700000u,327702500u,426006500u,524310500u,622614500u,720918500u,819222500u,917526500u,1015830500u,327705000u,327685000u,264770440u,243799240u,201855880u,180884320u,159912800u,138941280u,133698480u,112726920u,327687500u,425991500u,327690000u,425994000u,524298000u,622602000u,720906000u,766781200u,327692500u,425996500u,327695000u,368327320u,408959640u,449591960u,490224280u,530856600u,327697500u,426001500u,524305500u,327685000u,317199400u,338170840u,348656920u,367008980u,327687500u,327685000u,327683800u,317197240u,285739640u,327690000u,425994000u,479733520u,578037520u,621291280u,680273680u,778577680u,821831440u,863774480u,905389840u,964372240u,327692500u,387985620u,486289620u,584593620u,682897620u,781201620u,879505620u,327695000u,377502360u,491540000u,557076000u,945049120u,327705000u};
-static const uint aWH[137]={0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,18350360u,26214800u,26214800u,26214800u,26214800u,10485920u,26214800u,65537000u,65537000u,65537000u,6226000u,32768500u,32768500u,32768500u,32768500u,65537000u,65537000u,65537000u,65537000u,65537000u,65537000u,65537000u,65537000u,65537000u,65537000u,65537000u,65537000u,65537000u,65537000u,65537000u,65537000u,65537000u,65537000u,15401120u,65537000u,15728960u,62914880u,62914880u,62914880u,20971920u,20971920u,20971920u,5243120u,20971840u,65537000u,65537000u,65537000u,65537000u,65537000u,65537000u,13107400u,13107400u,65537000u,7209050u,7864440u,7864440u,7864440u,7864440u,7864440u,7864440u,65537000u,65537000u,9502925u,7864480u,20971920u,26214720u,20971920u,70779480u,39322200u,13107400u,15729840u,20972320u,52429120u,65537000u,20971840u,65537000u,10485920u,20972320u,65537000u,10485920u,9175140u,8847470u,26214800u,26214800u,27525540u,65537000u,65537000u,65537000u,65537000u,65537000u,65537000u,17039560u,18022675u,65537000u,26214800u,65537000u,15728855u};
 // Bits 25..31 index the variable-length sequence of room families.
 // The high byte of each piece descriptor is its destination rule.
 
@@ -54,7 +52,7 @@ void buildMaze(uint info,bool firstAct){
  }else if(circle)count=4*sideLength-1;
 #ifdef WF_BIN_PACKET
  bool adaptive=adaptiveInfo!=0;
- uint pendingRules=allowedRules,matched=0;
+ uint pendingRules=allowedRules,matched=0,bestDistance=0xffffffffu;
  uint3 chosen=0;
  uint stopAt=adaptive?roomLimit(1u<<firstbitlow(pendingRules),want):want;
 #endif
@@ -85,10 +83,20 @@ void buildMaze(uint info,bool firstAct){
     uint group=sameLimit(nroom,want)&pendingRules;
     uint3 proposal=inspectStops(lowRoom,int(size));
     if(!proposal.x)return;
-    if(atLanding(proposal)){
-     // Stops are visited in ascending difficulty. Keep the last complete
-     // match for display, but retain every compatible rule for later floors.
-     chosen=proposal;
+    uint distance=landingDistance(proposal);
+    if(distance!=0xffffffffu){
+     // Visits are ordered by difficulty. Keep the closer low-tier layout
+     // if Hell is inadmissible. A valid Hell layout wins unless an exact
+     // departure AND arrival independently corroborate the other layout.
+     bool hell=(group&4u)!=0;
+     if(hell&&area>=21&&area<=23&&(matched==1u||matched==2u)){
+      int2 other=unpack(chosen.y-1);
+      if(any(abs(other-unpack(proposal.y-1))>24))
+       otherTowerStair=0x80000000u|pack(orig+other);
+     }
+     if(distance<=bestDistance||(hell&&!(leftOtherStair&&bestDistance==0))){
+      chosen=proposal;bestDistance=distance;
+     }
      matched|=group;
     }
     pendingRules&=~group;
@@ -266,8 +274,117 @@ static uint2 jungleState;
 
 int4 rect(uint k){return asint(WORK_AT(200+k));}
 void setRect(uint k,int2 xy,int2 wh){WORK_AT(200+k)=asuint(int4(xy,wh));}
+// Use literal rectangles to avoid the RX 580 failure where the packed
+// dimensions contained the bit pattern of the player's X coordinate.
+void initOtherRects(uint act){
+ [branch]if(act==2){
+  setRect(40,int2(5000,5000),int2(280,280));
+  setRect(41,int2(5000,4600),int2(400,400));
+  setRect(42,int2(4600,4360),int2(400,400));
+  setRect(43,int2(4200,4120),int2(400,400));
+  setRect(44,int2(3960,3720),int2(400,400));
+  setRect(45,int2(3960,3560),int2(160,160));
+  setRect(46,int2(12500,5000),int2(400,400));
+  setRect(47,int2(7500,5000),int2(1000,1000));
+  setRect(48,int2(7500,6500),int2(1000,1000));
+  setRect(49,int2(7500,8000),int2(1000,1000));
+  setRect(50,int2(10000,5000),int2(80,95));
+  setRect(51,int2(10000,5595),int2(500,500));
+  setRect(52,int2(10000,6595),int2(500,500));
+  setRect(53,int2(10000,7595),int2(500,500));
+  setRect(54,int2(10000,8595),int2(500,500));
+  setRect(55,int2(15000,5000),int2(1000,1000));
+  setRect(56,int2(15000,6500),int2(1000,1000));
+  setRect(57,int2(15000,8000),int2(1000,1000));
+  setRect(58,int2(15000,9500),int2(1000,1000));
+  setRect(59,int2(15000,11000),int2(1000,1000));
+  setRect(60,int2(15000,12500),int2(1000,1000));
+  setRect(61,int2(15000,14000),int2(1000,1000));
+  setRect(62,int2(17500,5000),int2(1000,1000));
+  setRect(63,int2(17500,6500),int2(1000,1000));
+  setRect(64,int2(17500,8000),int2(1000,1000));
+  setRect(65,int2(20000,5000),int2(1000,1000));
+  setRect(66,int2(22500,5000),int2(1000,1000));
+  setRect(67,int2(22500,6500),int2(1000,1000));
+  setRect(68,int2(22500,8000),int2(1000,1000));
+  setRect(69,int2(22500,9500),int2(1000,1000));
+  setRect(70,int2(22500,11000),int2(1000,1000));
+  setRect(71,int2(22500,12500),int2(1000,1000));
+  setRect(72,int2(22500,14000),int2(1000,1000));
+  setRect(73,int2(22500,15500),int2(160,235));
+  setRect(74,int2(25000,5000),int2(1000,1000));
+ }
+ [branch]if(act==3){
+  setRect(75,int2(5000,5000),int2(320,240));
+  setRect(76,int2(5000,4040),int2(320,960));
+  setRect(77,int2(5320,3720),int2(320,960));
+  setRect(78,int2(5000,3080),int2(320,960));
+  setRect(79,int2(4960,2760),int2(400,320));
+  setRect(80,int2(4960,2440),int2(400,320));
+  setRect(81,int2(4960,2120),int2(400,320));
+  setRect(82,int2(5040,2040),int2(240,80));
+  setRect(83,int2(5000,1720),int2(320,320));
+  setRect(84,int2(7500,5000),int2(1000,1000));
+  setRect(85,int2(7500,6500),int2(1000,1000));
+  setRect(86,int2(10000,5000),int2(1000,1000));
+  setRect(87,int2(10000,6500),int2(1000,1000));
+  setRect(88,int2(10000,8000),int2(1000,1000));
+  setRect(89,int2(10000,9500),int2(1000,1000));
+  setRect(90,int2(10000,11000),int2(200,200));
+  setRect(91,int2(10000,11700),int2(200,200));
+  setRect(92,int2(12500,5000),int2(1000,1000));
+  setRect(93,int2(12500,6500),int2(90,110));
+  setRect(94,int2(15000,5000),int2(120,120));
+  setRect(95,int2(15000,5620),int2(120,120));
+  setRect(96,int2(15000,6240),int2(120,120));
+  setRect(97,int2(15000,6860),int2(120,120));
+  setRect(98,int2(15000,7480),int2(120,120));
+  setRect(99,int2(15000,8100),int2(120,120));
+  setRect(100,int2(17500,5000),int2(1000,1000));
+  setRect(101,int2(17500,6500),int2(1000,1000));
+  setRect(102,int2(17500,8000),int2(205,145));
+ }
+ [branch]if(act==4){
+  setRect(103,int2(5000,5000),int2(160,120));
+  setRect(104,int2(5160,4840),int2(400,320));
+  setRect(105,int2(5080,5160),int2(320,400));
+  setRect(106,int2(5400,5320),int2(400,320));
+  setRect(107,int2(7380,5600),int2(600,1080));
+  setRect(108,int2(7500,5000),int2(600,600));
+ }
+ [branch]if(act==5){
+  setRect(109,int2(5000,5000),int2(200,200));
+  setRect(110,int2(3800,5000),int2(1200,240));
+  setRect(111,int2(3000,4840),int2(800,320));
+  setRect(112,int2(2680,4360),int2(320,800));
+  setRect(113,int2(10000,5000),int2(1000,1000));
+  setRect(114,int2(10000,6500),int2(320,320));
+  setRect(115,int2(10000,7320),int2(1000,1000));
+  setRect(116,int2(10000,8820),int2(160,160));
+  setRect(117,int2(10000,9480),int2(800,320));
+  setRect(118,int2(10000,10380),int2(1000,1000));
+  setRect(119,int2(10000,11880),int2(160,160));
+  setRect(120,int2(10000,12540),int2(100,140));
+  setRect(121,int2(10000,13180),int2(110,135));
+  setRect(122,int2(10000,13815),int2(400,400));
+  setRect(123,int2(10000,14715),int2(400,400));
+  setRect(124,int2(12500,5000),int2(420,420));
+  setRect(125,int2(12500,5920),int2(1000,1000));
+  setRect(126,int2(12500,7420),int2(1000,1000));
+  setRect(127,int2(12500,8920),int2(1000,1000));
+  setRect(128,int2(12500,10420),int2(1000,1000));
+  setRect(129,int2(12500,11920),int2(1000,1000));
+  setRect(130,int2(12500,13420),int2(1000,1000));
+  setRect(131,int2(15000,5000),int2(200,260));
+  setRect(132,int2(15000,5760),int2(275,275));
+  setRect(133,int2(20000,7500),int2(1000,1000));
+  setRect(134,int2(20000,8500),int2(400,400));
+  setRect(135,int2(20000,14420),int2(1000,1000));
+  setRect(136,int2(25000,5000),int2(215,240));
+ }
+}
 #include "atlas.hlsli"
-static uint sandRow,sandTail,iceRow;
+static uint sandRow,sandTail,iceRow,kurastSide;
 static uint savedSand,forestKey,savedIce;
 static int2 gateHint,riverHint;
 static int2 desertA,desertB;
@@ -287,7 +404,7 @@ int2 desertOrigin(uint row,uint j){
 }
 void sandLayout(uint row){
  sandRow=row;
- LOOP for(uint i=0;i<5;i+=stepOnce)setRect(41+i,desertOrigin(row,i==4?i+sandTail:i),unpack(aWH[41+i]));
+ LOOP for(uint i=0;i<5;i+=stepOnce)setRect(41+i,desertOrigin(row,i==4?i+sandTail:i),i==4?int2(160,160):int2(400,400));
 }
 int4 iceBox(uint row,uint i){
  uint v=fetch_iceXY(row*3+i);
@@ -320,13 +437,13 @@ void layoutAct(uint act){
  uint2 r=uint2(game,666);roll(r);
  if(act==2){
   tombRoll(r);
-  setRect(40,int2(5000,5000),unpack(aWH[40]));
+  setRect(40,int2(5000,5000),int2(280,280));
   uint k=roll(r)&1;
   [loop]for(uint i=0;i<3;i+=stepOnce)k=k*8+(roll(r)&7);
   sandTail=(roll(r)&7)>>1;
   sandLayout(savedSand?savedSand-1:desertRow(k));
  }else if(act==3){
-  roll(r);roll(r);uint head=10*(roll(r)%5);
+  kurastSide=roll(r)&1u;roll(r);uint head=10*(roll(r)%5);
   uint k=0;
   LOOP for(uint i=0;i<39;i+=stepOnce){
    uint parent=roll(r)&1;k=head+parent*5+roll(r)%5;
@@ -334,10 +451,10 @@ void layoutAct(uint act){
   }
   jungleState=r;treeLayout(forestKey?forestKey-1:fetch_trees(k)?k:0);
  }else if(act==4){
-  setRect(103,int2(5000,5000),unpack(aWH[103]));
+  setRect(103,int2(5000,5000),int2(160,120));
   uint k=roll(r)&1;
   [loop]for(uint i=0;i<2;i+=stepOnce)k=k*4+(roll(r)&3);
-  [loop]for(uint j=0;j<3;j+=stepOnce)setRect(104+j,fromAtlas(fetch_hellXY(k*3+j)),unpack(aWH[104+j]));
+  [loop]for(uint j=0;j<3;j+=stepOnce)setRect(104+j,fromAtlas(fetch_hellXY(k*3+j)),j==1?int2(320,400):int2(400,320));
  }else if(act==5){
   uint k=roll(r)&1;k|=(roll(r)&1)<<1;snowLayout(savedIce?savedIce-1:k);
  }
@@ -386,7 +503,6 @@ void gate(uint id){
  cells[i]=id|131072;cells[i+1]=0;cells[i+2]=0;
 }
 
-static const uint jungleExits[40]={4653131u,5636206u,4653131u,3342386u,4653131u,3342386u,4653131u,2031671u,3342411u,5636206u,4653131u,2031671u,4653131u,5636206u,4325476u,5636206u,4653131u,5963856u,4325476u,5636206u,3932220u,2883690u,3932220u,5832760u,3932220u,5832760u,3276865u,3539000u,3276900u,2883690u,3932225u,3539000u,3932210u,2883610u,4915295u,7143465u,3932210u,7143465u,4915295u,3539055u};
 #define NB 136
 uint relkey(uint id){int2 d=(rect(id).xy-orig+1200)/40;return uint(d.x+64*d.y);}
 void obstacle(int x,int y,int sx,int sy){
@@ -485,12 +601,12 @@ void solveField(bool first,bool observedSite){
  }
 }
 static int gw;
+static bool jungleReady;
 int neighbor(int c,uint dir){return c+(dir==0?-gw:dir==1?gw:dir==2?1:-1);}
 bool pathAt(int k){return lookup[k].w>0&&lookup[k].w<15;}
 int jungleIdx(uint part,int i){return WORK_AT(401+part).x+i%2+gw*(i/2);}
-static const uint filesJ[18]={0,1,2,1,0,2,0,2,1,1,2,0,2,0,1,2,1,0};
-static const uint clearing[16]={0,575,576,577,578,579,580,0,581,582,583,0,584,0,0,0};
 void jungle(){
+ jungleReady=false;
  int left=min(5000,min(rect(77).x,rect(78).x)),top=rect(78).y;
  int right=max(5000,max(rect(77).x,rect(78).x))+320;
  gw=(right-left)/160+2;
@@ -580,6 +696,7 @@ void jungle(){
   }
  }
  if(!done)return;
+ jungleReady=true;
  uint total=0;
  LOOP for(int j=0;j<12;j+=int(stepOnce)){uint v=lookup[jungleIdx(which,j)].w;if(v>15&&!(v&15))total++;}
  uint2 random=levelRng(area);uint order=roll(random)%(total==3?6:2),idx=0;
@@ -650,13 +767,14 @@ bool plausibleCity(int2 b){
  return b.x>=4320&&b.x<=5600&&b.y>=1800&&b.y<=3400;
 }
 #include "act4.hlsli"
+#include "izual.hlsli"
 #include "kurast.hlsli"
 #include "alignment.hlsli"
 
 void locateOther(uint act){
  uint start=act==2?40:act==3?75:act==4?103:109;
  uint end=act==2?74:act==3?102:act==4?108:136;
- LOOP for(uint k=start;k<=end;k+=stepOnce)setRect(k,unpack(aXY[k]),unpack(aWH[k]));
+ initOtherRects(act);
  layoutAct(act);
  calibrate(act);
 
@@ -668,6 +786,9 @@ void locateOther(uint act){
  LOOP for(uint i=start;i<=end;i+=stepOnce){
   if(i==107)continue;
   int4 b=rect(i);
+  // Before expansion all sides are at most 1200 subtiles. An invalid
+  // rectangle must not shadow a later match or the river fallback.
+  if(any(b.zw<=0)||any(b.zw>1200))continue;
   if(inside(person,b.xy,b.zw)){area=i;orig=b.xy;span=b.zw;break;}
  }
  if(!area&&act==4&&inside(person,int2(6000,5600),int2(3600,2100)))area=107;
@@ -684,7 +805,8 @@ void otherActs(bool observedSite){
  if(a==50||a==51||a==61||a==93||a==102||a==120||a==121)return;
  if(a==74){
   uint k=roomVariant(a,62,4);
-  mark(154,k==0?int2(431,861):k==1?int2(11,446):k==2?int2(431,11):int2(866,431));
+  // The Summoner spawns nine subtiles southeast of the journal.
+  mark(154,k==0?int2(440,870):k==1?int2(20,455):k==2?int2(440,20):int2(875,440));
   return;
  }
  if(a==90){
@@ -703,6 +825,7 @@ void otherActs(bool observedSite){
  if(a==94){
   uint k=roomVariant(a,0,3);
   mark(80,k==0?int2(1,57):k==1?int2(57,1):int2(22,11));
+  mark(169,k==0?int2(65,60):k==1?int2(56,70):int2(86,105));
   return;
  }
  if(a>=95&&a<=99){
@@ -777,7 +900,12 @@ void otherActs(bool observedSite){
    gate(105);
    mark(107,riverPin-orig);mesaWaypoint(riverPin-orig);return;
  }
- if(a>=103&&a<=106){if(a!=103)gate(a-1);if(a!=106)gate(a+1);return;}
+ if(a>=103&&a<=106){
+  if(a!=103)gate(a-1);
+  if(a!=106)gate(a+1);
+  if(a==105)izual();
+  return;
+ }
 
  if(a==111)markWaypoint(span.x==800?int2(779,269):int2(299,749));
  if(a>=109&&a<=112){if(a!=109)gate(a-1);if(a!=112)gate(a+1);else if(span.x==320)pin(113,171,47);else pin(113,47,146);return;}

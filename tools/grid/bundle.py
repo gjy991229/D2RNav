@@ -14,6 +14,7 @@ from scripts.wayfinder.mod_metadata import BUILD_FILE
 from tools.bin_full import attenuation, build, resources
 from tools.bin_full.ui import build as ui
 from tools.bin_full.ui import units
+from tools.grid import render_inputs
 
 ROOT = build.ROOT
 TARGET = ROOT / "artifacts/grid/studio"
@@ -47,9 +48,11 @@ def render_assets(z, native, work, sdk):
             if key.endswith("_full.sprite"):
                 z.writestr("sprite.header", raw[:40])
         elif key in units.FILES:
-            continue  # Pixel1024 uses the native Units sprites.
+            continue  # The legacy BIN atlases are expanded for monster history.
         else:
             z.writestr("mod/" + key, raw)
+    for key, raw in pixel.stock_units().items():
+        z.writestr("map/" + key, raw)
     for key, raw in resources.position_data().items():
         if "mod/" + key not in z.NameToInfo:
             raise ValueError(f"Missing full resource for {key}")
@@ -81,6 +84,7 @@ def bundle(native=DEFAULT_NATIVE, assembler=TARGET / "shader_tool.exe", sdk=core
     if sha256(assembler.read_bytes()).hexdigest() != core.FROZEN["shader_tool.exe"]:
         raise ValueError("Unexpected shader assembler")
     TARGET.mkdir(exist_ok=True, parents=True)
+    inputs = render_inputs.fingerprint()
     with TemporaryDirectory(dir=TARGET) as tmp:
         work = Path(tmp)
         archive = work / "render.zip"
@@ -88,7 +92,9 @@ def bundle(native=DEFAULT_NATIVE, assembler=TARGET / "shader_tool.exe", sdk=core
             render_assets(z, native, work, sdk)
             for key, raw in studio.bundle(z, native, assembler, work, sdk).items():
                 z.writestr("mod/" + key, raw)
+            z.comment = render_inputs.stamp(z, inputs)
         with zipfile.ZipFile(archive) as z:
+            render_inputs.verify(z)
             if z.testzip() or len(z.namelist()) != len(set(z.namelist())):
                 raise ValueError("Invalid renderer archive")
         for src in (assembler, sdk / "dxcompiler.dll", sdk / "dxil.dll"):

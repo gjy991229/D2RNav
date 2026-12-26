@@ -77,7 +77,7 @@ def cases():
 
 
 def bin_departures():
-    """Keep the lock through departures and even different tiles without an exit."""
+    """Keep the lock through departures and isolated marker changes."""
     records = json.loads((HERE / "seed_cases.json").read_bytes())
     for case in records:
         if not case["name"].startswith("town-"):
@@ -98,7 +98,115 @@ def bin_departures():
         x, z, _ = b["anchor"]
         yield "old town", a["seed"], struct.pack("<I", 1)+town(a)[4:], 1
         yield "changed anchor", a["seed"], frame(x+25, z+1, [b["anchor"]]), 1
-        yield "changed tiles without exit", a["seed"], town(b), 1
+        yield "weak tiles without exit", a["seed"], frame(x+25, z+1, [
+            b["anchor"], struct.unpack_from("<3f", town(b), 32)]), 1
+
+
+def bin_cold_origins():
+    """Complete IV/V rooms. Move the anchor first, then let the tiles catch up or revert."""
+    cases = json.loads((HERE / "seed_cases.json").read_bytes())
+    for c in cases:
+        act = c["act"]
+        if act not in (4, 5) or c["name"].startswith("collision"):
+            continue
+        x, z, radius = c["anchor"]
+        def view(offset, reset=False):
+            tiles = struct.iter_unpack("<3f", town(c)[32:])
+            return frame(x+1, z+1, [(x+10, z, radius), *((u+offset, v, r) for u,v,r in tiles)], reset)
+
+        for offset in (0, 10):
+            yield "relative miss", None, view(0, True), 1
+            yield "fixed miss", None, view(10), 1
+            yield f"cold solved {act}", c["seed"], view(offset), 1
+
+        # Neither origin explains the complete third layout. The second
+        # failure starts one full cooldown, including its last tick.
+        if c["name"].startswith("normal"):
+            yield "relative miss", None, view(20, True), 1
+            yield "fixed miss", None, view(20), 1
+            for _ in range(59):
+                yield "cold held", None, view(20), 1
+            yield "relative miss", None, view(20), 1
+
+
+def bin_revalidation():
+    """BIN world frames only. No exit signature, even across long tick gaps."""
+    cases = {c["name"]: c for c in json.loads((HERE / "seed_cases.json").read_bytes())}
+
+    def start(c):
+        return "start", c["seed"], struct.pack("<I", 1)+town(c)[4:], 1
+
+    for c in cases.values():
+        if not c["name"].startswith("town-"):
+            continue
+        yield start(c)
+        g = c["seed"]
+        x, z, _ = c["anchor"]
+        lights = list(struct.iter_unpack("<3f", town(c)[20:]))
+        for dx, dz in ((37, -17), (-47, 31)):
+            yield "field", g, frame(35169, 13059, [(35171, 13056, 25)]), 1
+            # Camera at the portal, not the spawn. Recheck each subset even
+            # if the previous frame's packet could not be used continuously.
+            for count in (1, 2, len(lights)-1, len(lights)):
+                yield "portal", g, frame(x+dx, z+dz, lights[:count]), 205
+        if g == 1444183459:
+            other = cases["town-4-1" if c["act"] != 4 else "town-1-1"]
+            yield "cross-act", g, town(other), 200
+
+    for name in ("town-1-2", "town-2-2", "town-3-1", "normal-4", "normal-5"):
+        dest = cases[name]
+        old = cases["normal-4" if dest["seed"] == 1444183459 else "town-4-1"]
+        yield start(old)
+        yield "weak landing", old["seed"], town(dest, empty=True), 512
+        yield "missed exit", dest["seed"], town(dest), 200
+        yield "restored", dest["seed"], town(dest, empty=True), 101
+        yield "stable", dest["seed"], town(dest), 1
+
+    a, b = cases["town-4-1"], cases["normal-4"]
+    yield start(a)
+    yield "conflict", a["seed"], town(b, corrupt=True), 220
+    yield "held", a["seed"], town(b, empty=True), 1
+    for _ in range(58):
+        yield "before retry", a["seed"], town(b), 1
+    yield "corrected", b["seed"], town(b), 1
+    yield "retained", b["seed"], town(b, empty=True), 202
+    # The zero seed still locates the fortress. With no exit or gap, the
+    # first contradictory observation must replace it before leaving town.
+    yield "recovered", a["seed"], town(a), 1
+    for _ in range(59):
+        yield "transition", a["seed"], town(a), 1
+
+    # Fill both route slots, then deliberately omit the restart interlude.
+    for kind, phase, g, raw, dt, _, _ in bin_route_cache():
+        if kind == "change":
+            yield "missed "+phase, g, raw, dt
+    yield from bin_cold_origins()
+
+
+def check_bin_revalidation(packets):
+    """Check (tick, decoded N, route words) after transport validation."""
+    counts = Counter()
+    rejected = None
+    for (phase, expected, _, _), (tick, n, routes) in zip(bin_revalidation(), packets, strict=True):
+        if phase in ("relative miss", "fixed miss", "cold held"):
+            if phase != "cold held":
+                rejected = tick
+            assert n[7] == 0x53454e4f and n[16] == rejected, (phase, tick, n[:17])
+        if phase in ("cold solved 4", "cold solved 5"):
+            assert n[23] == (103 if phase.endswith("4") else 109), (phase, tick, n[:26])
+        if phase in ("conflict","held","before retry","corrected","transition","recovered"):
+            assert n[23] == 103 and n[20] == 0x57460103, (phase, tick, n[:26])
+        if expected is None:
+            assert not n[0] and n[20] == 0x57460100 and not n[23], (phase, n[:26])
+        else:
+            assert tuple(n[:3]) == (0x57465331, expected, expected ^ 0xffffffff), (phase, n[:8])
+            assert n[7] == 0x53454f4b, (phase, n[:8])
+        if phase == "missed town":
+            assert (routes[0]&255, routes[4]&255) == (6, 101)
+        if phase == "missed restart":
+            assert len(routes) == 8 and not any(routes) and n[23] == 1
+        counts[phase] += 1
+    return dict(counts)
 
 
 def bin_environment(phase):
@@ -113,6 +221,28 @@ def bin_environment(phase):
     if phase in ("menu", "zero-only"):
         return {(52, 3): 0}
     return {(52, 3): 1}
+
+
+def bin_field_exit():
+    """Single-frame exit signature while the actual game stays in the field.
+
+    Each tuple gives the environment override, expected seed, input, reset
+    and tick step. On the signal frame inspect the session rather than an
+    old packet. A full signature must never resurrect the lock in the field.
+    """
+    for seed in (1444183459, 0):
+        def sample(phase):
+            return next(raw for _, tag, g, raw, *_ in bin_loading() if tag == phase and g == seed)
+        home = struct.pack("<I", 0) + sample("start")[4:]
+        site = sample("waypoint")
+        for mode in ("zero-only", "exit", "lobby-exit"):
+            yield "world", seed, home, True, 1
+            yield "world", seed, site, False, 1
+            expected = seed if mode == "zero-only" else None
+            yield mode, expected, frame(0, 0, []), False, 1
+            for step in (100, 1, 60, 60):
+                yield "world", expected, site, False, step
+            yield "world", seed, home, False, 100
 
 
 def bin_restart(previous, landing, *, menu_ticks=194, views=1):
@@ -161,7 +291,9 @@ def bin_lobby():
     a = records["town-4-1"]
     for name in ("normal-4", "town-1-2", "town-2-2", "normal-5"):
         b = records[name]
-        for gap in (2, 3000):
+        # gap=1 promotes the staged candidate, so the current town must
+        # revalidate it immediately, including seed 0.
+        for gap in (1, 2, 3000):
             key = name, gap
             yield key, "start", a["seed"], struct.pack("<I", 1)+town(a)[4:], 1, None
             yield key, "zero-only", a["seed"], town(a, empty=True), 1, None
@@ -172,7 +304,11 @@ def bin_lobby():
             yield key, "lobby-exit", None, frame(0, 0, []), 1, None
             yield key, "probe", None, town(b), 1, None
             yield key, "lobby-exit", None, frame(0, 0, []), 1, None
-            yield key, "back", a["seed"], town(a), gap, None
+            # A second exit revokes B's probe. An immediate return stages
+            # A anew. With no more tiles the next frame must promote A.
+            if gap == 1:
+                yield key, "probe", None, town(a), 1, None
+            yield key, "back", a["seed"], town(a, empty=gap == 1), gap, None
 
 
 def bin_loading():

@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+import re
 import struct
 from tempfile import TemporaryDirectory
 import unittest
@@ -107,21 +108,39 @@ class PixelRelease(unittest.TestCase):
 
     def test_bin_qr_batches(self):
         nav = release.compute.navigation("zhCN")
-        dispatch = nav.split("if(!reuse&&aligned){", 1)[1]
-        self.assertNotIn('#include "search_view.hlsli"', dispatch)
-        for mask, table, guard in (("aligned&~useGuard", "Town", "false"),
-                                   ("aligned&useGuard", "Guard", "true")):
-            phase = dispatch.split(f"[branch]if(({mask})!=0u)", 1)[1]
-            phase = phase.split("searchCamp(job,face,share,task);", 1)[0]
-            load = phase.index(f"load{table}QR(face,lane);")
-            fence = phase.index("GroupMemoryBarrierWithGroupSync();")
-            loop = phase.index(f"LOOP for(uint views={mask};")
-            self.assertLess(load, fence)
-            self.assertLess(fence, loop)
-            self.assertIn(f"fromGuard={guard};", phase[loop:])
-        # The early exit must depend on the entire alignment set.
-        batches = dispatch.split("LOOP for(uint views=aligned;", 1)[0]
-        self.assertEqual(batches.count("found&&!partial&&countbits(aligned)==1"), 2)
+        self.assertNotIn('#include "search_view.hlsli"', nav)
+        # Check the expanded BIN path. Identify each phase by its work,
+        # independent of whitespace or additional conditions on the branch.
+        code = re.sub(r"\s+", "", re.sub(r"//[^\n]*", "", nav))
+        batches = code[code.index("if(!reuse&&aligned){"):code.index("LOOPfor(uintviews=aligned;")]
+        call = "searchCamp(job,face,share,task);"
+        fence = "GroupMemoryBarrierWithGroupSync();"
+        phases = batches.split(call)
+        self.assertEqual(len(phases), 4, "expected primary, guard and supplemental searches")
+        for i, (mask, table, guard) in enumerate((("aligned&~useGuard", "Town", "false"),
+                                                  ("aligned&useGuard", "Guard", "true"))):
+            with self.subTest(table=table):
+                phase = phases[i]
+                load = phase.index(f"load{table}QR(face,lane);")
+                loop = phase.index(f"LOOPfor(uintviews={mask};")
+                self.assertIn(mask, phase[:load])
+                self.assertIn(fence, phase[load:loop])
+                self.assertIn(f"fromGuard={guard};", phase[loop:])
+        self.assertIn("!(kurast&&resumeAt)", phases[0].partition("loadTownQR(")[0])
+        extra = phases[2]
+        guard = extra.index("loadGuardQR(face,lane);")
+        kurast = extra.index("loadKurastRetry(lane);")
+        bank = extra.index("LOOPfor(uintbank=")
+        camp = extra.index("loadCampRetry(lane);")
+        self.assertLess(guard, kurast)
+        self.assertIn(fence, extra[kurast:bank])
+        self.assertLess(bank, camp)
+        self.assertIn(fence, extra[camp:extra.index("#defineEDGE_RETRY")])
+        self.assertIn("job+=4u*(resumeAt-1u)", extra)
+        for tail in phases[1:]:
+            stop = tail.index("found&&!partial&&countbits(aligned)==1")
+            self.assertIn(fence, tail[:stop])
+            self.assertIn(fence, tail[stop:tail.index("if(stop)break;")])
 
     def test_native_ui_variants(self):
         stock = release.ROOT / "artifacts/vfx-stock-95039/native/ps_ui_p.bin"
@@ -140,6 +159,10 @@ class PixelRelease(unittest.TestCase):
                 self.assertEqual([x for x in decl if link.opcode(x) in (88, 89, 90)], resources)
                 self.assertEqual([x[2] for x in decl if link.opcode(x) == 98], [1, 2, 3])
                 prefix, body = ops[:-len(original)], ops[-len(original):]
+                # Early native-UV branches may write o0.x and o0.y
+                # independently. None may bypass the redirected UV scratch.
+                self.assertFalse(any(len(op) >= 3 and (op[1] & 0xfffff000) == 0x102000
+                                     for op in prefix))
                 opcodes = list(map(link.opcode, prefix))
                 self.assertIn(13, opcodes)  # discard
                 # The 720p last-column case needs derivatives after the fast
@@ -166,7 +189,7 @@ class PixelRelease(unittest.TestCase):
         letters = [a & 511 for a, in struct.iter_unpack("<I", starts) if a != 0xffffffff]
         count = max(letters) + 1
         packed, width, height = profiles.compact_ink(blob[table:], count, 22, 24)
-        self.assertEqual((count, width, height), (209, 19, 20))
+        self.assertEqual((count, width, height), (214, 19, 20))
         new = unpack(packed)
         restored = bytearray(len(blob[table:]) * 4)
         for tile in range(count):
@@ -188,6 +211,30 @@ class PixelRelease(unittest.TestCase):
         for lang in profiles.LANGUAGES:
             self.assertIn(profiles.read(profiles.ASSETS / lang / "widths.hlsli").strip(),
                           release.compute.navigation(lang))
+
+    def test_map_only_stock_icons(self):
+        prefix = "data/hd/global/ui/automap/"
+        icons = {"units.sprite": (560, 36), "units.lowend.sprite": (288, 18)}
+        with TemporaryDirectory() as temp:
+            work = Path(temp)
+            # Only the package layout matters here. Supply stub compiled shaders.
+            for name in release.SHARED:
+                (work / name).touch()
+            lang = work / "zhCN"
+            (lang / "compute").mkdir(parents=True)
+            for name in release.COMPUTE:
+                (lang / "compute" / name).touch()
+            for mode in profiles.MODES:
+                with self.subTest(mode=mode):
+                    (lang / mode).mkdir()
+                    (lang / mode / release.UI_NAME).touch()
+                    files = release.files_for(work, lang.name, mode)
+                    expected = {prefix + name for name in icons} if mode == "Map" else set()
+                    self.assertEqual({p for p in files if "/automap/" in p}, expected)
+                    for path in expected:
+                        name = Path(path).name
+                        self.assertEqual(files[path], (profiles.ASSETS / "automap" / name).read_bytes())
+                        self.assertEqual(struct.unpack_from("<II", files[path], 8), icons[name])
 
     def test_hud(self):
         self.assertEqual(release.hud("zhCN", "Map"), {})
