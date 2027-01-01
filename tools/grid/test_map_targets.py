@@ -19,6 +19,30 @@ def packet(seed, area, *points):
 
 
 class MapTargetTests(unittest.TestCase):
+    def test_highlands_portal_required(self):
+        for row in maps.layouts():
+            self.assertIn("111-125", row["targets"])
+        row = next(r for r in maps.layouts() if r["seed"] == 42)
+        points = [(110, 3800, 5106), (112, 3000, 5000), (167, 3779, 5109)]
+        portal = (125, 3305, 4947)
+        maps._check(row, 111, "waypoint", packet(42, 111, *points, portal))
+        for extra in ([], [(125, 3306, 4947)], [portal, portal]):
+            with self.assertRaises(AssertionError):
+                maps._check(row, 111, "waypoint", packet(42, 111, *points, *extra))
+
+    def test_highlands_fallback_without_waypoint_signal(self):
+        packets = []
+        for area, phase, seed, raw, *_ in maps.bin_highlands():
+            points = []
+            if area == 111:
+                self.assertEqual(struct.unpack_from("<I", raw, 4)[0], 1)
+                points = [(167, 3779, 5109), (125, *maps.HIGHLANDS_FALLBACK[seed])]
+            packets.append(packet(seed, area, *points))
+        self.assertEqual(maps.check_highlands(packets)["arrival"], 2)
+        packets[-1][9] |= 65536 << 1
+        with self.assertRaises(AssertionError):
+            maps.check_highlands(packets)
+
     def test_act1_quest_positions_and_exits(self):
         packets = []
         for area, phase, seed, raw, *_ in maps.bin_act1_quests():

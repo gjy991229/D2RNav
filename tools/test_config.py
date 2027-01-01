@@ -65,6 +65,7 @@ class NavigationTests(unittest.TestCase):
         self.assertEqual(wire.LABELS[59][:2], bytes([0, 55]))
         self.assertEqual(wire.LABELS[105][:3], bytes([104, 106, 163]))
         self.assertEqual(wire.LABELS[94][:2], bytes([80, 169]))
+        self.assertEqual(wire.LABELS[111], bytes([110, 112, cfg.WAYPOINT, 125]) + bytes(4))
         for area, target in ((133, 170), (134, 171), (135, 172)):
             self.assertEqual(wire.LABELS[area], bytes([target]) + bytes(7))
         self.assertEqual(wire.LABELS[136], bytes(8))

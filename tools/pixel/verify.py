@@ -19,7 +19,7 @@ from tools.pixel.release import (
 REFERENCE = {
     "vs_ui_v.bin": "52c46f29d600246738d86ed073f056fbca1750657a83ad27a69361655c331612",
     "ps_global_attenuation_p.bin": "2ac864b8d197d83955dced772bd32528385d55fedc9c53561da21ce034e24a67",
-    "cs_light_bin_c.bin": "533ca9e3708ad1bb4f4e324fe7b799f3dcd72a5ad64f04a12990dadbd7c889e2",
+    "cs_light_bin_c.bin": "b8940793444dc26f7ff6e8e9a3239ac4b3128fb470d40497c35bc3fe75a3b372",
     "cs_light_grid_c.bin": "b03457d85a488131d8e87fd297aa6abd4a2916321577ac4fcf8a8f35f0fa4457",
     "ps_ui_p.bin": "205a5481270f17c15846b3c91537502b8c5dc1a255f55281131306c62db746ba",
 }
@@ -27,11 +27,11 @@ REFERENCE = {
 # Independently exported standard Map + walking, with monsters enabled.
 # The first digest is the light BIN and the second is the UI program.
 WALK_REFERENCE = {
-    "zhCN": ("3895a096f28c46fc6e3784e840cd17b2467c7b026754daa8af49fcf08fbbdc7a",
+    "zhCN": ("a8f12d3f510a0513de846dd1aecf00459418a54a4e799535f2d6d235367cd368",
              "f766b010ab8348db1c055c33becffe57d04342569ed23be392196c7c6abaa90d"),
-    "enUS": ("5c77382e9333600817735a6dab7f3efb4fb1fc7bdd7cd8d60ded58f4804944aa",
+    "enUS": ("fbadbc1098d5993c7f3876e39fd117ca7486042780d3505e489e255491ee2300",
              "ba731b94fe4a689825bef5e1dbede65aeba834d7d50012b81bf6ebdea6413a4e"),
-    "koKR": ("e9abc2ab34d48c4c6d7d935d1a9daed64b4aead49dc38dc62065e90a0afc2b1f",
+    "koKR": ("fe164492690c99ce97aa4a1f300edd517c9affb5272428ddb3dabdc6d5599312",
              "c9a6c6722d41850715c7f30954aeffcf73388dca6b7f2cd098c94aa9b0271078"),
 }
 

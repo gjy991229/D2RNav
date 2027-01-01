@@ -83,7 +83,7 @@ void resolveArea(uint act){
   }
  }
 #endif
- if(WF_EITHER(area==112,area==117))snowWaypoint(observedSite);
+ if(WF_EITHER(area-111u<2u,area==117))snowWaypoint(observedSite);
  if(!area)return;
 #ifdef WF_PIXEL_MAP
  UNROLL for(uint slot=0;slot<8;slot++)cells[PIN_BASE+slot]=0u;

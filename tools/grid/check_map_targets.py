@@ -138,6 +138,36 @@ def check_map_targets(packets):
     return dict(counts)
 
 
+# d2-map object 60 in the Frigid Highlands. Both seeds need the sequential
+# scan after 90 random barricade door attempts, first tall and then wide.
+HIGHLANDS_FALLBACK = {3922885234: (3587, 4945), 832132631: (3585, 4987)}
+
+
+def bin_highlands():
+    """Walk from Harrogath through the Foothills without a waypoint signal."""
+    for seed in HIGHLANDS_FALLBACK:
+        yield 103, "start", seed, struct.pack("<I", 1) + _start(seed)[4:], 1, .016, ()
+        for area, phase, x, y in (
+            (109, "town", 5100, 5100), (109, "leave", 5002, 5100),
+            (110, "foothills", 4998, 5090), (110, "gate", 3802, 5106),
+            (111, "arrival", 3798, 5106), (111, "walk", 3795, 5106),
+        ):
+            lights = [(2*x+3, 2*y-2, 25)]
+            if area == 109:
+                lights.append((2*x, 2*y, 304.625))
+            yield area, phase, seed, frame(2*x+1, 2*y+1, lights), 1, .016, ()
+
+
+def check_highlands(packets):
+    counts = Counter()
+    for (area, phase, seed, *_), n in zip(bin_highlands(), packets, strict=True):
+        row = dict(seed=seed, gates={}, targets={"111-125": HIGHLANDS_FALLBACK[seed],
+                                               "111-167": (3779, 5109)})
+        _check(row, area, phase, n)
+        counts[phase] += 1
+    return dict(counts)
+
+
 # World positions from d2-map: Dark Wood waypoint, tree (object 30), cave,
 # Outer Cloister waypoint, jail stairs and Smith (NPC 754). All four forges.
 ACT1_QUESTS = {
